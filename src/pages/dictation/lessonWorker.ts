@@ -198,6 +198,9 @@ export const listPages = (): Promise<CoursePage[]> => call('/pages');
 export const getPage = (courseId: string): Promise<CoursePage> => call(`/pages/${courseId}`);
 export const savePage = (courseId: string, page: Partial<CoursePage>): Promise<CoursePage> => call(`/pages/${courseId}`, 'POST', page);
 export const createBatch = (courseId: string, items: { topic: string; note: string }[], request: unknown): Promise<LessonJob[]> => call('/batches', 'POST', { courseId, items, request });
+// Claude's topics for a batch's empty rows; takes a little while and creates nothing
+export const suggestTopics = async (courseId: string, body: { count: number; level: string; category: string; theme: string; taken: string[] }): Promise<{ topic: string; note: string }[]> =>
+  (await call('/batches/suggest', 'POST', { courseId, ...body })).topics;
 export const comedyCatalog = (): Promise<ComedyCatalog> => call('/comedy/catalog');
 export const createComedy = (idea: string, note: string, duo = false): Promise<LessonJob> => call('/comedy', 'POST', { idea, note, ...(duo ? { team: 'duo' } : {}) });
 export const pickComedyDraft = (id: string, by: ComedyWriter): Promise<LessonJob> => call(`/comedy/${id}/pick`, 'POST', { by });

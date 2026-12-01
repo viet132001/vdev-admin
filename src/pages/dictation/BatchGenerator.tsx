@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CalendarCheck, ChevronDown, ChevronRight, Layers, Plus, RotateCcw, Settings, Trash2, X } from 'lucide-react';
+import { CalendarCheck, ChevronDown, ChevronRight, Layers, Loader2, Plus, RotateCcw, Settings, Sparkles, Trash2, X } from 'lucide-react';
 import { useBusy } from '../tasks/agent';
 import { ConfirmDialog, type ConfirmState } from '../tasks/shared';
 import { BATCH_ACTIVE } from './batchRunner';
 import { scheduleVideos } from './lessonSave';
 import { CONTENT_TYPES, formatWhen, jobWhen, planDays, type ContentType } from './schedule';
-import { WORKER_COMMAND, batchOf, createBatch, facebookTaken, jobAction, jobVideoUrl, listJobs, listPages, ownerOf, workerHealth, type CoursePage, type LessonJob, type VideoGenre } from './lessonWorker';
+import { WORKER_COMMAND, batchOf, createBatch, facebookTaken, jobAction, jobVideoUrl, listJobs, listPages, ownerOf, suggestTopics, workerHealth, type CoursePage, type LessonJob, type VideoGenre } from './lessonWorker';
 
 // B1+ only exists for the worker's prompts (the roadmap); the BE level enum has no such value, and no session is created here
 const LEVELS = ['A1', 'A2', 'B1', 'B1+', 'B2', 'C1', 'C2'];
@@ -39,6 +39,10 @@ const STEP_LABEL: Record<string, { label: string; tone: string }> = {
 };
 
 const pad = (n: number) => String(n).padStart(2, '0');
+// `suggested` marks a row still as Claude wrote it: asking again may replace it, a typed one never
+type Row = { topic: string; note: string; suggested?: boolean };
+const canSuggest = (row: Row) => !row.topic.trim() || !!row.suggested;
+
 const toDateInput = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 
 const isScheduled = (job: LessonJob) => (!!job.facebook && job.facebook.status !== 'FAILED') || (!!job.youtube && job.youtube.status !== 'FAILED');
@@ -53,6 +57,7 @@ interface BatchGeneratorProps {
 
 export const BatchGenerator: React.FC<BatchGeneratorProps> = ({ course, onOpenSettings, onManageChannels, onStarted, onClose }) => {
   const { busy, run } = useBusy();
+  const { busy: suggesting, run: runSuggest } = useBusy();
   const [state, setState] = useState<'loading' | 'online' | 'offline'>('loading');
   const [page, setPage] = useState<CoursePage | null>(null);
   const [genres, setGenres] = useState<VideoGenre[]>([]);
@@ -61,7 +66,7 @@ export const BatchGenerator: React.FC<BatchGeneratorProps> = ({ course, onOpenSe
   const [creating, setCreating] = useState(false);
   const [openVideo, setOpenVideo] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
-  const [rows, setRows] = useState(() => Array.from({ length: DEFAULT_ROWS }, () => ({ topic: '', note: '' })));
+  const [rows, setRows] = useState<Row[]>(() => Array.from({ length: DEFAULT_ROWS }, () => ({ topic: '', note: '' })));
   const [form, setForm] = useState({ level: course.level || 'A2', contentType: 'conversation' as ContentType, words: 90, vocabulary: 5, note: '' });
   const [roadmap, setRoadmap] = useState(false);
   const [counts, setCounts] = useState<number[]>(() => ROADMAP.map(() => 3));
@@ -140,6 +145,27 @@ export const BatchGenerator: React.FC<BatchGeneratorProps> = ({ course, onOpenSe
       }
     });
   };
+
+  const suggest = () => runSuggest('suggest', async () => {
+    try {
+      const topics = await suggestTopics(course.id, {
+        count: rows.filter(canSuggest).length, level: form.level, category: CONTENT_TYPES[form.contentType].label, theme: form.note.trim(),
+        // Earlier suggestions too, so asking again brings other ones
+        taken: rows.map((row) => row.topic.trim()).filter(Boolean)
+      });
+      // Read the rows as they are now: the user may have typed while Claude was thinking
+      setRows((current) => {
+        const left = [...topics];
+        return current.map((row) => {
+          const next = canSuggest(row) ? left.shift() : undefined;
+          if (!next) return row;
+          return { topic: next.topic, note: row.note.trim() && !row.suggested ? row.note : next.note, suggested: true };
+        });
+      });
+    } catch (err) {
+      alert(err instanceof Error && err.message ? err.message : 'Không gợi ý được chủ đề');
+    }
+  });
 
   // Roadmap topics already made for this course (any batch, cancelled ones excepted) are skipped, so a new roadmap batch carries on
   const usedTopics = new Set(jobs.filter((job) => job.meta?.courseId === course.id && job.status !== 'CANCELLED').map((job) => `${job.request.level}|${job.request.topic}`));
@@ -283,13 +309,19 @@ export const BatchGenerator: React.FC<BatchGeneratorProps> = ({ course, onOpenSe
                 {genre?.label ?? page.genre} · đăng lên {page.channel.name} · bắt đầu từ tập {page.nextEpisode}. Claude tự lập kế hoạch rồi soạn lần lượt từng bài, mỗi bài nối tiếp bài trước; xong thì tự đưa lên khoá học và tạo video. Bạn chỉ cần xem video rồi duyệt một lần.
               </p>
               <div className="form-group">
-                <label className="form-label">Chủ đề và yêu cầu của từng bài</label>
+                <div className="flex align-center gap-2" style={{ justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 6 }}>
+                  <label className="form-label" style={{ margin: 0 }}>Chủ đề và yêu cầu của từng bài</label>
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={!!suggesting || !rows.some(canSuggest)} onClick={suggest}>
+                    {suggesting ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />} {suggesting ? 'Claude đang nghĩ...' : rows.some((row) => row.suggested) ? 'Gợi ý lại' : 'Gợi ý chủ đề'}
+                  </button>
+                </div>
+                <p className="lg-meta" style={{ margin: '0 0 8px' }}>Điền vào các dòng còn trống, theo level, chuyên mục và yêu cầu chung bên dưới. Dòng bạn đã tự gõ được giữ nguyên.</p>
                 <div className="bg-rows">
                   {rows.map((row, i) => (
                     <div key={i} className="bg-row">
                       <span className="bg-index">{i + 1}</span>
-                      <input className="form-input" maxLength={150} placeholder="Chủ đề, VD: Lần đầu gặp đồng nghiệp mới" value={row.topic} onChange={(e) => setRows(rows.map((r, j) => (j === i ? { ...r, topic: e.target.value } : r)))} />
-                      <input className="form-input" maxLength={500} placeholder="Yêu cầu riêng (không bắt buộc)" value={row.note} onChange={(e) => setRows(rows.map((r, j) => (j === i ? { ...r, note: e.target.value } : r)))} />
+                      <input className="form-input" maxLength={150} placeholder="Chủ đề, VD: Lần đầu gặp đồng nghiệp mới" value={row.topic} onChange={(e) => setRows(rows.map((r, j) => (j === i ? { ...r, topic: e.target.value, suggested: false } : r)))} />
+                      <input className="form-input" maxLength={500} placeholder="Yêu cầu riêng (không bắt buộc)" value={row.note} onChange={(e) => setRows(rows.map((r, j) => (j === i ? { ...r, note: e.target.value, suggested: false } : r)))} />
                       <button type="button" className="icon-btn" title="Bỏ dòng này" disabled={rows.length === 1} onClick={() => setRows(rows.filter((_, j) => j !== i))}><Trash2 size={14} /></button>
                     </div>
                   ))}
