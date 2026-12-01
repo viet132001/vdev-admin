@@ -115,7 +115,7 @@ export const BatchGenerator: React.FC<BatchGeneratorProps> = ({ course, onOpenSe
   }, [owner]);
   const plan = time ? planDays(pending, jobs.filter((job) => owner && ownerOf(job) === owner), start, time, new Date(), onPage, dailyTimes) : new Map<string, Date>();
   // The hours of a genre that posts more than once a day, with the shape that goes out at each
-  const daily = [...new Map(pending.filter((job) => job.request?.dailyTime).map((job) => [job.request.dailyTime as string, job.meta?.clipOf ? 'từ vựng' : job.request.aspect === '9:16' ? 'podcast dọc' : 'podcast ngang'])).entries()].sort(([x], [y]) => x.localeCompare(y));
+  const daily = [...new Map(pending.filter((job) => job.request?.dailyTime).map((job) => [job.request.dailyTime as string, job.request.aspect === '9:16' ? 'podcast dọc' : 'podcast ngang'])).entries()].sort(([x], [y]) => x.localeCompare(y));
   const tooFar = [...plan.values()].some((at) => at.getTime() - Date.now() > MAX_AHEAD_DAYS * 24 * 60 * 60 * 1000);
   const target = batch[0]?.target;
 
