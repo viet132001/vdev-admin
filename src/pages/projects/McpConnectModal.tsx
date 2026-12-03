@@ -24,6 +24,7 @@ export const McpConnectModal: React.FC<{ onClose: () => void; projectKey?: strin
   const [tokens, setTokens] = useState<any[]>([]);
   const [name, setName] = useState('Claude Code');
   const [client, setClient] = useState<'claude' | 'codex'>('claude');
+  const [os, setOs] = useState<'unix' | 'win'>(/Windows/i.test(navigator.userAgent) ? 'win' : 'unix');
   const [days, setDays] = useState('90');
   const [created, setCreated] = useState<any>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
@@ -54,7 +55,9 @@ export const McpConnectModal: React.FC<{ onClose: () => void; projectKey?: strin
   const cli = `claude mcp add --transport http vdev ${MCP_URL} --header "Authorization: Bearer ${token}"`;
   const json = JSON.stringify({ mcpServers: { vdev: { type: 'http', url: MCP_URL, headers: { Authorization: `Bearer ${token}` } } } }, null, 2);
   // Codex reads the token from an env var, so the secret never lands in config.toml
-  const codexEnv = `export VDEV_MCP_TOKEN="${token}"`;
+  // setx only affects terminals opened afterwards, which is why the hint says to reopen it
+  const codexEnv = os === 'win' ? `setx VDEV_MCP_TOKEN "${token}"` : `export VDEV_MCP_TOKEN="${token}"`;
+  const codexPath = os === 'win' ? '%USERPROFILE%\\.codex\\config.toml' : '~/.codex/config.toml';
   const codexToml = `[mcp_servers.vdev]\nurl = "${MCP_URL}"\nbearer_token_env_var = "VDEV_MCP_TOKEN"`;
   const example = projectKey
     ? `Xem tổng quan dự án ${projectKey}: BE / AD / APP đang làm gì, ai làm, trễ hạn ra sao`
@@ -102,9 +105,17 @@ export const McpConnectModal: React.FC<{ onClose: () => void; projectKey?: strin
               </>
             ) : (
               <>
-                <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Đặt token vào biến môi trường (thêm vào <code className="tw-inline-code">~/.zshrc</code> để giữ lâu dài):</span>
+                <div className="tw-segmented" style={{ alignSelf: 'flex-start' }}>
+                  <button type="button" className={os === 'unix' ? 'active' : ''} onClick={() => setOs('unix')}>Mac / Linux</button>
+                  <button type="button" className={os === 'win' ? 'active' : ''} onClick={() => setOs('win')}>Windows</button>
+                </div>
+                <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>
+                  {os === 'win'
+                    ? 'Đặt token vào biến môi trường (chạy trong PowerShell hoặc CMD, rồi mở lại terminal):'
+                    : <>Đặt token vào biến môi trường (thêm vào <code className="tw-inline-code">~/.zshrc</code> để giữ lâu dài):</>}
+                </span>
                 <CopyBlock text={codexEnv} />
-                <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Rồi thêm đoạn này vào <code className="tw-inline-code">~/.codex/config.toml</code> và khởi động lại Codex:</span>
+                <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Rồi thêm đoạn này vào <code className="tw-inline-code">{codexPath}</code> và khởi động lại Codex:</span>
                 <CopyBlock text={codexToml} />
               </>
             )}
