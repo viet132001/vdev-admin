@@ -23,6 +23,7 @@ export const CopyBlock: React.FC<{ text: string }> = ({ text }) => {
 export const McpConnectModal: React.FC<{ onClose: () => void; projectKey?: string }> = ({ onClose, projectKey }) => {
   const [tokens, setTokens] = useState<any[]>([]);
   const [name, setName] = useState('Claude Code');
+  const [client, setClient] = useState<'claude' | 'codex'>('claude');
   const [days, setDays] = useState('90');
   const [created, setCreated] = useState<any>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
@@ -52,6 +53,9 @@ export const McpConnectModal: React.FC<{ onClose: () => void; projectKey?: strin
   const token = created?.token || 'vdp_...';
   const cli = `claude mcp add --transport http vdev ${MCP_URL} --header "Authorization: Bearer ${token}"`;
   const json = JSON.stringify({ mcpServers: { vdev: { type: 'http', url: MCP_URL, headers: { Authorization: `Bearer ${token}` } } } }, null, 2);
+  // Codex reads the token from an env var, so the secret never lands in config.toml
+  const codexEnv = `export VDEV_MCP_TOKEN="${token}"`;
+  const codexToml = `[mcp_servers.vdev]\nurl = "${MCP_URL}"\nbearer_token_env_var = "VDEV_MCP_TOKEN"`;
   const example = projectKey
     ? `Xem tổng quan dự án ${projectKey}: BE / AD / APP đang làm gì, ai làm, trễ hạn ra sao`
     : 'Liệt kê dự án của tôi và các task đang giao cho tôi';
@@ -60,12 +64,12 @@ export const McpConnectModal: React.FC<{ onClose: () => void; projectKey?: strin
     <div className="modal-overlay">
       <div className="modal-content" style={{ maxWidth: 720 }}>
         <div className="modal-header">
-          <h3 style={{ margin: 0 }}>Kết nối MCP với Claude Code</h3>
+          <h3 style={{ margin: 0 }}>Kết nối MCP với Claude Code / Codex</h3>
           <button className="icon-btn" onClick={onClose}><X size={18} /></button>
         </div>
         <div className="modal-body flex flex-col gap-4" style={{ fontSize: '0.88rem' }}>
           <span style={{ color: 'var(--text-muted)' }}>
-            Claude Code trên máy bạn sẽ đọc task, tài liệu và cập nhật trạng thái trực tiếp, chỉ trong các dự án bạn được mời.
+            Claude Code hoặc Codex trên máy bạn sẽ đọc task, tài liệu và cập nhật trạng thái trực tiếp, chỉ trong các dự án bạn được mời.
             Claude chuyển task tới <b>Chờ review</b>, còn Done do người duyệt bấm trên web.
           </span>
 
@@ -85,15 +89,30 @@ export const McpConnectModal: React.FC<{ onClose: () => void; projectKey?: strin
           </form>
 
           <div className="flex flex-col gap-2">
-            <b>2. Thêm vào Claude Code</b>
-            <CopyBlock text={cli} />
-            <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Thêm <code className="tw-inline-code">--scope user</code> để dùng ở mọi thư mục. Client khác (Cursor, Claude Desktop, file <code className="tw-inline-code">.mcp.json</code>):</span>
-            <CopyBlock text={json} />
+            <b>2. Thêm vào máy của bạn</b>
+            <div className="tw-segmented" style={{ alignSelf: 'flex-start' }}>
+              <button type="button" className={client === 'claude' ? 'active' : ''} onClick={() => setClient('claude')}>Claude Code</button>
+              <button type="button" className={client === 'codex' ? 'active' : ''} onClick={() => setClient('codex')}>Codex</button>
+            </div>
+            {client === 'claude' ? (
+              <>
+                <CopyBlock text={cli} />
+                <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Thêm <code className="tw-inline-code">--scope user</code> để dùng ở mọi thư mục. Client khác (Cursor, Claude Desktop, file <code className="tw-inline-code">.mcp.json</code>):</span>
+                <CopyBlock text={json} />
+              </>
+            ) : (
+              <>
+                <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Đặt token vào biến môi trường (thêm vào <code className="tw-inline-code">~/.zshrc</code> để giữ lâu dài):</span>
+                <CopyBlock text={codexEnv} />
+                <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Rồi thêm đoạn này vào <code className="tw-inline-code">~/.codex/config.toml</code> và khởi động lại Codex:</span>
+                <CopyBlock text={codexToml} />
+              </>
+            )}
           </div>
 
           <div className="flex flex-col gap-1">
             <b>3. Dùng thử</b>
-            <span>Trong Claude Code: <i>"{example}"</i>, <i>"làm task {projectKey || 'NEXQ'}-12"</i>, <i>"tạo task cho BE và APP từ đặc tả này, giao cho ..."</i>.</span>
+            <span>Trong Claude Code hoặc Codex: <i>"{example}"</i>, <i>"làm task {projectKey || 'NEXQ'}-12"</i>, <i>"tạo task cho BE và APP từ đặc tả này, giao cho ..."</i>.</span>
           </div>
 
           <div className="flex flex-col gap-1">
@@ -107,7 +126,7 @@ export const McpConnectModal: React.FC<{ onClose: () => void; projectKey?: strin
                   {t.lastUsedAt ? `dùng ${formatDate(t.lastUsedAt)}` : 'chưa dùng'} · {t.expiresAt ? `hết hạn ${formatDate(t.expiresAt)}` : 'không hết hạn'}
                 </span>
                 <button className="icon-btn danger" title="Thu hồi" onClick={() => setConfirm({
-                  title: `Thu hồi token "${t.name}"?`, message: 'Claude Code dùng token này sẽ mất kết nối ngay.', confirmLabel: 'Thu hồi',
+                  title: `Thu hồi token "${t.name}"?`, message: 'Claude Code / Codex dùng token này sẽ mất kết nối ngay.', confirmLabel: 'Thu hồi',
                   action: async () => {
                     try { await api.delete(`/api/access-tokens/${t.id}`); if (created?.id === t.id) setCreated(null); load(); }
                     catch (err) { alert(getErrorMessage(err, 'Không thu hồi được')); }
