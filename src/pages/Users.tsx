@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Check, ChevronLeft, ChevronRight, Pencil, Search, Trash2, Users as UsersIcon, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, MailCheck, MailX, Pencil, Search, ShieldBan, ShieldCheck, Trash2, Users as UsersIcon, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api, getErrorMessage } from '../services/api';
 import { ConfirmDialog, type ConfirmState } from './tasks/shared';
@@ -290,13 +290,13 @@ export const Users: React.FC = () => {
                         ))}
                       </div>
                     </td>
-                    <td data-label="Đăng nhập gần nhất" style={{ fontSize: '0.85rem', color: u.lastLoginAt ? undefined : 'var(--text-muted)' }}>
+                    <td data-label="Đăng nhập gần nhất" style={{ fontSize: '0.85rem', whiteSpace: 'nowrap', color: u.lastLoginAt ? undefined : 'var(--text-muted)' }}>
                       {u.lastLoginAt ? formatDateTime(u.lastLoginAt) : 'Chưa ghi nhận'}
-                      <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', overflowWrap: 'anywhere' }}>
+                      <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
                         {[u.providers.includes('GOOGLE') ? 'Google' : 'Mật khẩu', u.lastLoginIp].filter(Boolean).join(' · ')}
                       </div>
                     </td>
-                    <td data-label="Ngày tạo" style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>{formatDateTime(u.createdAt)}</td>
+                    <td data-label="Ngày tạo" style={{ fontSize: '0.85rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{new Date(u.createdAt).toLocaleDateString('vi-VN', { dateStyle: 'short' })}</td>
                     <td data-label="Trạng thái">
                       {u.emailBlockId ? (
                         <span className="badge badge-danger">Đã chặn</span>
@@ -313,17 +313,17 @@ export const Users: React.FC = () => {
                       ) : (
                         <div className="block-actions">
                           {u.emailBlockId ? (
-                            <button className="btn btn-secondary btn-sm" onClick={() => askUnblock(u.emailBlockId, u.email)}>Bỏ chặn email</button>
+                            <button className="btn btn-secondary btn-sm" title="Bỏ chặn email" aria-label="Bỏ chặn email" onClick={() => askUnblock(u.emailBlockId, u.email)}><MailCheck size={14} /></button>
                           ) : (
-                            <button className="btn btn-secondary btn-sm" onClick={() => askBlock('EMAIL', u.email)}>Chặn email</button>
+                            <button className="btn btn-secondary btn-sm" title="Chặn email" aria-label="Chặn email" onClick={() => askBlock('EMAIL', u.email)}><MailX size={14} /></button>
                           )}
                           {u.lastLoginIp && (u.ipBlockId ? (
-                            <button className="btn btn-secondary btn-sm" onClick={() => askUnblock(u.ipBlockId, u.lastLoginIp)}>Bỏ chặn IP</button>
+                            <button className="btn btn-secondary btn-sm" title={`Bỏ chặn IP ${u.lastLoginIp}`} aria-label="Bỏ chặn IP" onClick={() => askUnblock(u.ipBlockId, u.lastLoginIp)}><ShieldCheck size={14} /></button>
                           ) : (
-                            <button className="btn btn-secondary btn-sm" onClick={() => askBlock('IP', u.lastLoginIp)}>Chặn IP</button>
+                            <button className="btn btn-secondary btn-sm" title={`Chặn IP ${u.lastLoginIp}`} aria-label="Chặn IP" onClick={() => askBlock('IP', u.lastLoginIp)}><ShieldBan size={14} /></button>
                           ))}
-                          <button className="btn btn-danger btn-sm" onClick={() => askDelete(u)}>
-                            <Trash2 size={13} /> Xoá
+                          <button className="btn btn-danger btn-sm" title="Xoá người dùng" aria-label="Xoá người dùng" onClick={() => askDelete(u)}>
+                            <Trash2 size={14} />
                           </button>
                         </div>
                       )}
