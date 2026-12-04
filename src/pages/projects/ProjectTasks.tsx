@@ -163,6 +163,7 @@ export const ProjectTasks: React.FC<ProjectTabProps> = ({ project, openTask, ver
   const [filters, setFilters] = useState({ q: '', sourceId: '', assigneeId: '', milestoneId: '', showDone: true });
   const [creating, setCreating] = useState(false);
   const [dragOver, setDragOver] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
   const canEdit = roleAtLeast(project.myRole, 'MEMBER');
 
   const filtered = useMemo(() => (tasks || []).filter((t) => {
@@ -237,7 +238,13 @@ export const ProjectTasks: React.FC<ProjectTabProps> = ({ project, openTask, ver
       )}
 
       {tasks.length > 0 && view === 'board' && (
-        <div className="tw-board tw-board-stretch" style={{ overflowX: 'auto' }}>
+        <div
+          className={`tw-board ${dragging ? 'tw-board-stretch' : ''}`}
+          style={{ overflowX: 'auto' }}
+          // Deferred: changing the layout inside dragstart makes Chrome cancel the drag
+          onDragStart={() => { if (canEdit) setTimeout(() => setDragging(true), 0); }}
+          onDragEnd={() => { setDragging(false); setDragOver(null); }}
+        >
           {TEAM_STATUS.filter((s) => filters.showDone || OPEN_STATUSES.includes(s.value)).map((s) => {
             const list = filtered.filter((t) => t.status === s.value);
             return (
@@ -254,6 +261,7 @@ export const ProjectTasks: React.FC<ProjectTabProps> = ({ project, openTask, ver
                 </div>
                 <div className="tw-column-body">
                   {list.map((t) => <TaskCard key={t.id} task={t} draggable={canEdit} onOpen={() => openTask(t.key)} />)}
+                  {dragging && <div className="tw-drop-zone">Thả vào {s.label}</div>}
                 </div>
               </div>
             );
