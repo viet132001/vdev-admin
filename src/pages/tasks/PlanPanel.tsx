@@ -17,12 +17,31 @@ interface PlanPanelProps {
 
 const POLL_MS = 3000;
 
-// Minimal markdown for plan content: headings, bullet / numbered lists, `code`, **bold**
+// Minimal markdown for plan content: headings, bullet / numbered lists, `code`, **bold**, links
+const URL_RE = /(https?:\/\/[^\s<>"'`]+)/g;
+
+// Trailing punctuation usually belongs to the sentence, not the URL
+const splitUrl = (url: string) => {
+  const m = /[.,;:!?)\]]+$/.exec(url);
+  return m ? [url.slice(0, m.index), m[0]] : [url, ''];
+};
+
+const linkProps = { target: '_blank', rel: 'noopener noreferrer', className: 'tw-md-link' } as const;
+
+const renderLinks = (text: string, key: number) =>
+  text.split(URL_RE).map((part, j) => {
+    if (!/^https?:\/\//.test(part)) return <React.Fragment key={`${key}-${j}`}>{part}</React.Fragment>;
+    const [url, tail] = splitUrl(part);
+    return <React.Fragment key={`${key}-${j}`}><a href={url} {...linkProps}>{url}</a>{tail}</React.Fragment>;
+  });
+
 const renderInline = (text: string) =>
-  text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g).map((part, i) => {
+  text.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g).map((part, i) => {
     if (part.startsWith('`') && part.endsWith('`')) return <code key={i} className="tw-inline-code">{part.slice(1, -1)}</code>;
-    if (part.startsWith('**') && part.endsWith('**')) return <b key={i}>{part.slice(2, -2)}</b>;
-    return <React.Fragment key={i}>{part}</React.Fragment>;
+    if (part.startsWith('**') && part.endsWith('**')) return <b key={i}>{renderLinks(part.slice(2, -2), i)}</b>;
+    const md = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/.exec(part);
+    if (md) return <a key={i} href={md[2]} {...linkProps}>{md[1]}</a>;
+    return <React.Fragment key={i}>{renderLinks(part, i)}</React.Fragment>;
   });
 
 export const Markdown: React.FC<{ text: string }> = ({ text }) => (
