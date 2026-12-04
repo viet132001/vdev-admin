@@ -237,7 +237,7 @@ export const ProjectTasks: React.FC<ProjectTabProps> = ({ project, openTask, ver
       )}
 
       {tasks.length > 0 && view === 'board' && (
-        <div className="tw-board" style={{ overflowX: 'auto' }}>
+        <div className="tw-board tw-board-stretch" style={{ overflowX: 'auto' }}>
           {TEAM_STATUS.filter((s) => filters.showDone || OPEN_STATUSES.includes(s.value)).map((s) => {
             const list = filtered.filter((t) => t.status === s.value);
             return (
@@ -245,7 +245,7 @@ export const ProjectTasks: React.FC<ProjectTabProps> = ({ project, openTask, ver
                 key={s.value}
                 className={`tw-column ${dragOver === s.value ? 'drag-over' : ''}`}
                 onDragOver={(e) => { if (canEdit) { e.preventDefault(); setDragOver(s.value); } }}
-                onDragLeave={() => setDragOver(null)}
+                onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(null); }}
                 onDrop={(e) => { e.preventDefault(); setDragOver(null); moveTo(e.dataTransfer.getData('text/task'), s.value); }}
               >
                 <div className="tw-column-header">
