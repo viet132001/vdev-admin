@@ -5,7 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useBusy } from '../tasks/agent';
 import { Markdown } from '../tasks/PlanPanel';
 import { ConfirmDialog, PRIORITY_OPTIONS, formatDate, toDateInput, type ConfirmState } from '../tasks/shared';
-import { Avatar, TEAM_STATUS, aiPrompt, copyText, roleAtLeast, taskToMarkdown, teamStatusMeta } from './shared';
+import { Avatar, OPEN_STATUSES, ProgressBar, TEAM_STATUS, TagPicker, TeamStatusBadge, aiPrompt, copyText, roleAtLeast, taskToMarkdown, teamStatusMeta } from './shared';
 
 const ACTION_LABEL: Record<string, string> = {
   CREATED: 'tạo task',
@@ -16,7 +16,9 @@ const ACTION_LABEL: Record<string, string> = {
   MILESTONEID: 'đổi milestone',
   DUEDATE: 'đổi deadline',
   STARTDATE: 'đổi ngày bắt đầu',
-  TITLE: 'đổi tiêu đề'
+  TITLE: 'đổi tiêu đề',
+  PARENTID: 'đổi task cha',
+  TAGS: 'đổi tag'
 };
 
 export const TeamTaskPanel: React.FC<{
@@ -24,9 +26,13 @@ export const TeamTaskPanel: React.FC<{
   project: any;
   onClose: () => void;
   onChanged: () => void;
+  /** Open another task (parent / subtask) in this panel */
+  onOpenTask: (ref: string) => void;
+  /** A new tag was created: the project (and its tag list) must reload */
+  onProjectChanged: () => void;
   /** Bumped when this task changed elsewhere (live event): reload without losing unsaved edits */
   liveTick?: number;
-}> = ({ taskRef, project, onClose, onChanged, liveTick = 0 }) => {
+}> = ({ taskRef, project, onClose, onChanged, onOpenTask, onProjectChanged, liveTick = 0 }) => {
   const { user } = useAuth();
   const [task, setTask] = useState<any>(null);
   const [error, setError] = useState('');
@@ -41,6 +47,8 @@ export const TeamTaskPanel: React.FC<{
   const [newDoc, setNewDoc] = useState<{ title: string; content: string; url: string } | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [copied, setCopied] = useState('');
+  const [newSubtask, setNewSubtask] = useState('');
+  const [parentOptions, setParentOptions] = useState<any[] | null>(null);
   const { busy, run } = useBusy();
 
   const done: string[] = task?.doneCriteria || [];
@@ -138,10 +146,38 @@ export const TeamTaskPanel: React.FC<{
       }
     });
 
+  const addSubtask = () =>
+    run('subtask', async () => {
+      const title = newSubtask.trim();
+      if (!title) return;
+      try {
+        // Source / milestone are inherited from the parent on the server
+        await api.post(`/api/team-projects/${project.id}/tasks`, { title, parentId: task.id });
+        setNewSubtask('');
+        await load();
+        onChanged();
+      } catch (err) {
+        alert(getErrorMessage(err, 'Không tạo được subtask'));
+      }
+    });
+
+  // Parent candidates are loaded on first focus: only top-level tasks, never this one
+  const loadParentOptions = async () => {
+    if (parentOptions) return;
+    try {
+      const rows = await api.get(`/api/team-projects/${project.id}/tasks`, { noCache: true });
+      setParentOptions(rows.filter((t: any) => !t.parentId && t.id !== task.id && (OPEN_STATUSES.includes(t.status) || t.id === task.parentId)));
+    } catch (err) {
+      alert(getErrorMessage(err, 'Không tải được danh sách task'));
+    }
+  };
+
   const askDelete = () =>
     setConfirm({
       title: `Xoá task ${task.key}?`,
-      message: 'Task, bình luận và lịch sử sẽ bị ẩn khỏi dự án.',
+      message: task.subtasks?.length
+        ? `Task, bình luận và lịch sử sẽ bị ẩn khỏi dự án. ${task.subtasks.length} subtask được giữ lại thành task thường.`
+        : 'Task, bình luận và lịch sử sẽ bị ẩn khỏi dự án.',
       confirmLabel: 'Xoá task',
       action: async () => {
         try {
@@ -162,6 +198,7 @@ export const TeamTaskPanel: React.FC<{
     if (action === 'SOURCEID') return project.sources.find((s: any) => s.id === value)?.key || '—';
     if (action === 'MILESTONEID') return project.milestones.find((m: any) => m.id === value)?.name || '—';
     if (action === 'DUEDATE' || action === 'STARTDATE') return formatDate(value);
+    if (action === 'PARENTID') return task.parent?.id === value ? task.parent.key : 'task khác';
     return value;
   };
 
@@ -262,6 +299,26 @@ export const TeamTaskPanel: React.FC<{
                       if (v !== task.estimateHours) patch({ estimateHours: v });
                     }} />
                 </div>
+                <span className="tw-prop-label">Tag</span>
+                <div className="tw-prop-value">
+                  <TagPicker project={project} value={task.tagIds || []} disabled={!canEdit}
+                    onChange={(tagIds) => patch({ tagIds }, 'tags')} onTagCreated={onProjectChanged} />
+                </div>
+                <span className="tw-prop-label">Task cha</span>
+                <div className="tw-prop-value flex align-center gap-2">
+                  {task.subtasks?.length > 0 ? (
+                    <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', padding: '6px 8px' }}>Task chính, có {task.subtasks.length} subtask</span>
+                  ) : (
+                    <select className="form-input" disabled={!canEdit} value={task.parentId || ''} onFocus={loadParentOptions} onMouseDown={loadParentOptions}
+                      onChange={(e) => patch({ parentId: e.target.value || null })}>
+                      <option value="">— Không (task chính) —</option>
+                      {(parentOptions || (task.parent ? [task.parent] : [])).map((t: any) => <option key={t.id} value={t.id}>{t.key} · {t.title}</option>)}
+                    </select>
+                  )}
+                  {task.parent && (
+                    <button className="btn btn-secondary btn-sm" title={task.parent.title} onClick={() => onOpenTask(task.parent.key)}>Mở {task.parent.key}</button>
+                  )}
+                </div>
                 <span className="tw-prop-label">Người tạo</span>
                 <div className="tw-prop-value" style={{ fontSize: '0.82rem', padding: '6px 8px' }}>{task.reporter?.fullName} · {formatDate(task.createdAt)}</div>
               </div>
@@ -314,6 +371,33 @@ export const TeamTaskPanel: React.FC<{
                   </form>
                 )}
               </div>
+
+              {!task.parentId && (
+                <>
+                  <div className="tw-section-title">
+                    Subtask{task.subtaskCount > 0 && <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}> · {task.subtaskDoneCount}/{task.subtaskCount} xong</span>}
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    {task.subtaskCount > 0 && <ProgressBar value={(task.subtaskDoneCount / task.subtaskCount) * 100} height={4} />}
+                    {(task.subtasks || []).length === 0 && <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Chưa có subtask. Chia việc lớn thành nhiều phần nhỏ, mỗi phần có người làm và trạng thái riêng.</span>}
+                    {(task.subtasks || []).map((st: any) => (
+                      <button key={st.id} className={`pj-subtask-row ${st.status === 'DONE' || st.status === 'CANCELLED' ? 'done' : ''}`} onClick={() => onOpenTask(st.key)}>
+                        <span className="pj-task-key">{st.key}</span>
+                        <span className="pj-subtask-title">{st.title}</span>
+                        <TeamStatusBadge status={st.status} />
+                        {st.dueDate && <span className={st.isOverdue ? 'tw-overdue' : ''} style={{ fontSize: '0.72rem' }}>{formatDate(st.dueDate)}</span>}
+                        <Avatar name={st.assignee?.fullName} src={st.assignee?.avatarFileId} size={20} />
+                      </button>
+                    ))}
+                    {canEdit && (
+                      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); addSubtask(); }}>
+                        <input className="form-input" style={{ flex: 1 }} placeholder="Thêm subtask: gõ tiêu đề rồi Enter" value={newSubtask} onChange={(e) => setNewSubtask(e.target.value)} />
+                        <button className="btn btn-secondary btn-sm" type="submit" disabled={!newSubtask.trim() || busy === 'subtask'}><Plus size={14} /></button>
+                      </form>
+                    )}
+                  </div>
+                </>
+              )}
 
               <div className="tw-section-title">
                 Tài liệu của task

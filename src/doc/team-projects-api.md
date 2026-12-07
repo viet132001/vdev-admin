@@ -32,10 +32,12 @@ Mọi API kiểm tra **thành viên dự án**. Không phải thành viên ⇒ `
 | `TeamInvite` | `email` (chữ thường), `role`, `tokenHash` (SHA-256), `expiresAt` (7 ngày), `acceptedAt`, `revokedAt`, `emailSentAt`, `emailError` |
 | `TeamSource` | `key` (`A-Z0-9_-`, ≤ 16, duy nhất trong dự án), `name`, `description` (ghi chú cho AI), `repoUrl`, `techStack`, `leadId` |
 | `TeamMilestone` | `name`, `description`, `startDate`, `dueDate` |
-| `TeamTask` | `number` (mã `KEY-number`), `title`, `description` (Markdown), `acceptanceCriteria[]`, `doneCriteria[]` (nội dung các tiêu chí đã tích xong; PATCH gửi mảng mới, BE tự bỏ mục không còn trong `acceptanceCriteria`), `status`, `priority`, `sourceId`, `milestoneId`, `assigneeId`, `reporterId`, `startDate`, `dueDate`, `estimateHours`, `completedAt`, `blockedReason` |
+| `TeamTask` | `number` (mã `KEY-number`), `title`, `description` (Markdown), `acceptanceCriteria[]`, `doneCriteria[]` (nội dung các tiêu chí đã tích xong; PATCH gửi mảng mới, BE tự bỏ mục không còn trong `acceptanceCriteria`), `status`, `priority`, `sourceId`, `milestoneId`, `assigneeId`, `reporterId`, `startDate`, `dueDate`, `estimateHours`, `completedAt`, `blockedReason`, `parentId` (task cha khi là subtask, một cấp) |
 | `TeamTaskComment` | `content` (Markdown), `via` (`WEB` / `MCP`) |
-| `TeamTaskActivity` | Lịch sử: `action` (`CREATED`, `STATUS`, `ASSIGNEEID`, `PRIORITY`, `SOURCEID`, `MILESTONEID`, `DUEDATE`, `STARTDATE`, `TITLE`), `fromValue`, `toValue`, `via` |
+| `TeamTaskActivity` | Lịch sử: `action` (`CREATED`, `STATUS`, `ASSIGNEEID`, `PRIORITY`, `SOURCEID`, `MILESTONEID`, `DUEDATE`, `STARTDATE`, `TITLE`, `PARENTID`, `TAGS` (tên tag, cách nhau dấu phẩy)), `fromValue`, `toValue`, `via` |
 | `TeamDoc` | Tài liệu Markdown: `title`, `content`, `url`, gắn `taskId` và/hoặc `sourceId` (không gắn = tài liệu chung) |
+| `TeamTag` | Tag dùng chung của dự án: `name`, `nameKey` (chữ thường, duy nhất trong dự án ⇒ "Bug" và "bug" là một), `color` (hex) |
+| `TeamTaskTag` | Task ↔ tag (nhiều–nhiều), xoá tag thì gỡ khỏi mọi task |
 | `PersonalAccessToken` | Token MCP `vdp_…`: `name`, `prefix`, `tokenHash`, `expiresAt`, `lastUsedAt`, `revokedAt` |
 
 **Trạng thái task** (`TeamTaskStatus`): `TODO` (Cần làm) · `IN_PROGRESS` (Đang làm) · `IN_REVIEW` (Chờ review) · `BLOCKED` (Bị chặn) · `DONE` · `CANCELLED` (Đã huỷ).
@@ -50,7 +52,7 @@ Mọi API kiểm tra **thành viên dự án**. Không phải thành viên ⇒ `
 |---|---|---|---|
 | GET | `/api/team-projects?includeArchived=false` | thành viên | Dự án của tôi, mỗi dự án có `myRole`, `memberCount`, `myOpenTaskCount`, `stats` (xem 7) |
 | POST | `/api/team-projects` | system `ADMIN` / `PROJECT_CREATOR` | `{ key, name, description?, color?, startDate?, targetDate?, sources?: [{ key, name, description?, repoUrl?, techStack? }] }`. Trùng `key` ⇒ `409` |
-| GET | `/api/team-projects/:id` | VIEWER | Dự án + `myRole`, `members[] { userId, role, fullName, email, joinedAt }`, `sources[]` (kèm `lead`), `milestones[]` (kèm `taskCount`, `doneCount`) |
+| GET | `/api/team-projects/:id` | VIEWER | Dự án + `myRole`, `members[] { userId, role, fullName, email, joinedAt }`, `sources[]` (kèm `lead`), `milestones[]` (kèm `taskCount`, `doneCount`), `tags[] { id, name, color, taskCount }` |
 | PATCH | `/api/team-projects/:id` | MANAGER | `name`, `description`, `color`, `startDate`, `targetDate` (`null` để xoá), `isArchived` |
 | DELETE | `/api/team-projects/:id` | OWNER | Xoá mềm |
 | GET | `/api/team-projects/:id/stats` | VIEWER | Dashboard (mục 7) |
@@ -58,6 +60,10 @@ Mọi API kiểm tra **thành viên dự án**. Không phải thành viên ⇒ `
 | PATCH / DELETE | `/api/team-projects/:id/sources/:sourceId` | MANAGER | Xoá source: task / tài liệu giữ lại, bỏ liên kết |
 | POST | `/api/team-projects/:id/milestones` | MANAGER | `{ name, description?, startDate?, dueDate? }` |
 | PATCH / DELETE | `/api/team-projects/:id/milestones/:milestoneId` | MANAGER | |
+| GET | `/api/team-projects/:id/tags` | VIEWER | `[{ id, name, color, taskCount }]` theo tên |
+| POST | `/api/team-projects/:id/tags` | MEMBER | `{ name (≤ 40), color? (#rrggbb) }`; không có màu thì BE chọn theo bảng màu. Trùng tên (không phân biệt hoa thường) ⇒ `409` |
+| PATCH | `/api/team-projects/:id/tags/:tagId` | MEMBER | `{ name?, color? }` (`null` để bỏ màu) |
+| DELETE | `/api/team-projects/:id/tags/:tagId` | MANAGER | Gỡ tag khỏi mọi task |
 | PATCH | `/api/team-projects/:id/members/:userId` | MANAGER | `{ role }` |
 | DELETE | `/api/team-projects/:id/members/:userId` | MANAGER, hoặc chính mình (rời dự án) | OWNER cuối cùng không rời / bị hạ được (`400`) |
 
@@ -88,12 +94,12 @@ Luồng FE: mở link ⇒ chưa đăng nhập thì lưu đường dẫn vào `se
 
 | Method | Endpoint | Quyền | Ghi chú |
 |---|---|---|---|
-| GET | `/api/team-projects/:id/tasks?status=&sourceId=&assigneeId=&milestoneId=&q=` | VIEWER | `sourceId` / `milestoneId` nhận `none`; `assigneeId` nhận `me` / `none`; `q` tìm trong tiêu đề, mô tả, mã task. Không phân trang (tối đa 2000), sắp theo ưu tiên → deadline → số |
+| GET | `/api/team-projects/:id/tasks?status=&sourceId=&assigneeId=&milestoneId=&tagId=&parentId=&q=` | VIEWER | Gồm cả subtask. `parentId` = ID task cha (chỉ subtask của nó) hoặc `none` (chỉ task chính); `tagId` lọc theo tag; `sourceId` / `milestoneId` nhận `none`; `assigneeId` nhận `me` / `none`; `q` tìm trong tiêu đề, mô tả, mã task. Không phân trang (tối đa 2000), sắp theo ưu tiên → deadline → số |
 | POST | `/api/team-projects/:id/tasks` | MEMBER | Một task (5.1) |
 | POST | `/api/team-projects/:id/tasks/bulk` | MEMBER | `{ tasks: [5.1] }`, 1–50 task, mã liên tiếp |
-| GET | `/api/team-tasks/:ref` | VIEWER | Task card + `source` đầy đủ, `myRole`, `comments[]`, `activity[]` (50 mới nhất), `docs[] { id, title, url, updatedAt }` |
-| PATCH | `/api/team-tasks/:ref` | MEMBER | Mọi trường của 5.1 + `blockedReason`; `null` để xoá ngày / người làm / source / milestone. Ghi `TeamTaskActivity` cho trường thay đổi |
-| DELETE | `/api/team-tasks/:ref` | người tạo hoặc MANAGER | |
+| GET | `/api/team-tasks/:ref` | VIEWER | Task card + `source` đầy đủ, `myRole`, `subtasks[]` (task card, theo số), `comments[]`, `activity[]` (50 mới nhất), `docs[] { id, title, url, updatedAt }` |
+| PATCH | `/api/team-tasks/:ref` | MEMBER | Mọi trường của 5.1 + `blockedReason`; `null` để xoá ngày / người làm / source / milestone / task cha; `tagIds` thay cả danh sách. Ghi `TeamTaskActivity` cho trường thay đổi |
+| DELETE | `/api/team-tasks/:ref` | người tạo hoặc MANAGER | Subtask của task bị xoá được giữ lại, thành task chính |
 | GET / POST | `/api/team-tasks/:ref/comments` | VIEWER / MEMBER | `{ content }` |
 | DELETE | `/api/team-tasks/:ref/comments/:commentId` | người viết hoặc MANAGER | |
 
@@ -105,10 +111,13 @@ Luồng FE: mở link ⇒ chưa đăng nhập thì lưu đường dẫn vào `se
   "acceptanceCriteria": ["Trả JWT + refresh token", "Email chưa xác minh bị từ chối"],
   "status": "TODO", "priority": "HIGH",
   "sourceId": "uuid", "milestoneId": "uuid", "assigneeId": "uuid",
-  "startDate": "2026-11-10", "dueDate": "2026-11-15", "estimateHours": 6
+  "startDate": "2026-11-10", "dueDate": "2026-11-15", "estimateHours": 6,
+  "parentId": "uuid", "tagIds": ["uuid"]
 }
 ```
-Chỉ `title` bắt buộc. `assigneeId` phải là thành viên MEMBER+, `sourceId` / `milestoneId` phải thuộc dự án.
+Chỉ `title` bắt buộc. `assigneeId` phải là thành viên MEMBER+, `sourceId` / `milestoneId` / `tagIds` (≤ 20) phải thuộc dự án.
+
+**Subtask**: là task thường (mã riêng, người làm, trạng thái, hạn) có `parentId`. Chỉ một cấp: task cha không được là subtask, task đang có subtask không làm subtask được, không tự làm cha của mình, phải cùng dự án (vi phạm ⇒ `400`). Subtask tạo mới không gửi `sourceId` / `milestoneId` thì lấy theo task cha. Trạng thái task cha không tự đổi theo subtask; tiến độ dự án (mục 7) tính cả subtask.
 
 ### 5.2 Task card
 ```json
@@ -121,9 +130,13 @@ Chỉ `title` bắt buộc. `assigneeId` phải là thành viên MEMBER+, `sourc
   "assignee": { "id": "uuid", "fullName": "...", "email": "..." },
   "reporter": { "id": "uuid", "fullName": "...", "email": "..." },
   "startDate": null, "dueDate": "...", "estimateHours": 6, "completedAt": null,
-  "isOverdue": false, "commentCount": 2, "docCount": 1, "createdAt": "...", "updatedAt": "..."
+  "isOverdue": false, "commentCount": 2, "docCount": 1, "createdAt": "...", "updatedAt": "...",
+  "parentId": null, "parent": { "id": "uuid", "key": "NEXQ-4", "title": "...", "status": "IN_PROGRESS" },
+  "tags": [{ "id": "uuid", "name": "Bug", "color": "#b91c1c" }], "tagIds": ["uuid"],
+  "subtaskCount": 3, "subtaskDoneCount": 1
 }
 ```
+`parent` là `null` với task chính. `subtaskCount` / `subtaskDoneCount` không tính subtask đã huỷ.
 
 ## 6. Tài liệu
 
@@ -196,10 +209,10 @@ Mọi tool chạy với quyền của chủ token (cùng luật mục 1), thay �
 |---|---|---|
 | `list_projects` | — | Dự án của tôi, vai trò, tiến độ, số task đang mở giao cho tôi |
 | `project_overview` | `project` | Thành viên, milestone, **từng source → từng người → task đang mở** (trạng thái, hạn), trễ hạn, bị chặn |
-| `list_tasks` | `project`, `source?`, `assignee?`, `status?`, `milestone?`, `query?`, `include_done?` | Mặc định chỉ task đang mở |
-| `get_task` | `task` | Mô tả, tiêu chí (checklist), source (repo, công nghệ, ghi chú), milestone, toàn văn tài liệu, 20 bình luận gần nhất |
-| `create_tasks` | `project`, `tasks[1–50] { title, description, acceptance_criteria, source, assignee, priority, start_date, due_date, milestone, estimate_hours }` | |
-| `update_task` | `task`, `status? (TODO/IN_PROGRESS/IN_REVIEW/BLOCKED)`, `blocked_reason?`, `comment?`, + các trường như trên | `comment` được thêm sau khi cập nhật |
+| `list_tasks` | `project`, `source?`, `assignee?`, `status?`, `milestone?`, `tag?` (tên), `parent?` (mã task cha ⇒ chỉ subtask của nó), `query?`, `include_done?` | Mặc định chỉ task đang mở |
+| `get_task` | `task` | Mô tả, tiêu chí (checklist), tag, task cha + danh sách subtask, source (repo, công nghệ, ghi chú), milestone, toàn văn tài liệu, 20 bình luận gần nhất |
+| `create_tasks` | `project`, `tasks[1–50] { title, description, acceptance_criteria, source, assignee, priority, start_date, due_date, milestone, estimate_hours, tags, parent }` | `tags` = tên tag, chưa có thì tự tạo; `parent` = mã task cha để tạo subtask |
+| `update_task` | `task`, `status? (TODO/IN_PROGRESS/IN_REVIEW/BLOCKED)`, `blocked_reason?`, `comment?`, + các trường như trên | `comment` được thêm sau khi cập nhật; `tags` thay cả danh sách (`[]` bỏ hết); `parent: "none"` tách khỏi task cha |
 | `add_comment` | `task`, `content` | |
 | `list_docs` / `get_doc` | `project`, `task?` / `doc_id` | |
 | `save_doc` | `doc_id?` hoặc `project`, `title`, `content`, `url?`, `task?`, `source?` | Tạo mới hoặc sửa |

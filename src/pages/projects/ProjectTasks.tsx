@@ -3,7 +3,7 @@ import { Plus, Search, X } from 'lucide-react';
 import { api, getErrorMessage } from '../../services/api';
 import { useBusy } from '../tasks/agent';
 import { PRIORITY_OPTIONS, PriorityBadge, formatDate } from '../tasks/shared';
-import { Avatar, OPEN_STATUSES, TEAM_STATUS, TeamStatusBadge, roleAtLeast, useTasks, type ProjectTabProps } from './shared';
+import { Avatar, OPEN_STATUSES, SubtaskProgress, TEAM_STATUS, TagPicker, TeamStatusBadge, TeamTagChip, projectTags, roleAtLeast, useTasks, type ProjectTabProps } from './shared';
 
 const VIEWS = [
   { value: 'board', label: 'Bảng trạng thái' },
@@ -25,13 +25,17 @@ Vì sao cần làm, liên quan tính năng / màn hình nào.
 export const TaskFormModal: React.FC<{
   project: any;
   initial?: Record<string, any>;
+  /** Top-level tasks that can be picked as parent (subtasks are one level deep) */
+  parentOptions?: any[];
   onClose: () => void;
   onCreated: (task: any) => void;
-}> = ({ project, initial, onClose, onCreated }) => {
+  onTagCreated?: () => void;
+}> = ({ project, initial, parentOptions = [], onClose, onCreated, onTagCreated }) => {
   const [form, setForm] = useState({
     title: '', description: DESCRIPTION_TEMPLATE, criteria: '', priority: 'MEDIUM', sourceId: '', assigneeId: '',
-    milestoneId: '', startDate: '', dueDate: '', estimateHours: '', ...initial
+    milestoneId: '', startDate: '', dueDate: '', estimateHours: '', parentId: '', tagIds: [] as string[], ...initial
   });
+  const parent = parentOptions.find((t) => t.id === form.parentId);
   const { busy, run } = useBusy();
   const assignable = project.members.filter((m: any) => roleAtLeast(m.role, 'MEMBER'));
   const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch });
@@ -50,7 +54,9 @@ export const TaskFormModal: React.FC<{
           milestoneId: form.milestoneId || undefined,
           startDate: form.startDate || undefined,
           dueDate: form.dueDate || undefined,
-          estimateHours: form.estimateHours ? Number(form.estimateHours) : undefined
+          estimateHours: form.estimateHours ? Number(form.estimateHours) : undefined,
+          parentId: form.parentId || undefined,
+          tagIds: form.tagIds.length ? form.tagIds : undefined
         });
         onCreated(task);
       } catch (err) {
@@ -63,7 +69,7 @@ export const TaskFormModal: React.FC<{
     <div className="modal-overlay">
       <form className="modal-content" style={{ maxWidth: 680 }} onSubmit={submit}>
         <div className="modal-header">
-          <h3 style={{ margin: 0 }}>Tạo task · {project.key}</h3>
+          <h3 style={{ margin: 0 }}>{parent ? `Tạo subtask cho ${parent.key}` : `Tạo task · ${project.key}`}</h3>
           <button type="button" className="icon-btn" onClick={onClose}><X size={18} /></button>
         </div>
         <div className="modal-body flex flex-col gap-3">
@@ -71,7 +77,24 @@ export const TaskFormModal: React.FC<{
             <label className="form-label">Tiêu đề <span className="form-required">*</span></label>
             <input className="form-input" required autoFocus value={form.title} onChange={(e) => set({ title: e.target.value })} placeholder="API đăng nhập bằng Google" />
           </div>
+          <div className="form-group">
+            <label className="form-label">Tag</label>
+            <TagPicker project={project} value={form.tagIds} onChange={(tagIds) => set({ tagIds })} onTagCreated={onTagCreated} />
+          </div>
           <div className="pj-form-grid">
+            {parentOptions.length > 0 && (
+              <div className="form-group">
+                <label className="form-label">Task cha</label>
+                <select className="form-input" value={form.parentId} onChange={(e) => {
+                  // A subtask follows its parent's source / milestone unless the user already picked one
+                  const p = parentOptions.find((t) => t.id === e.target.value);
+                  set({ parentId: e.target.value, sourceId: form.sourceId || p?.sourceId || '', milestoneId: form.milestoneId || p?.milestoneId || '' });
+                }}>
+                  <option value="">— Không (task chính) —</option>
+                  {parentOptions.map((t) => <option key={t.id} value={t.id}>{t.key} · {t.title}</option>)}
+                </select>
+              </div>
+            )}
             <div className="form-group">
               <label className="form-label">Source</label>
               <select className="form-input" value={form.sourceId} onChange={(e) => set({ sourceId: e.target.value })}>
@@ -137,6 +160,7 @@ const TaskCard: React.FC<{ task: any; onOpen: () => void; draggable?: boolean; s
     onDragStart={(e) => e.dataTransfer.setData('text/task', task.id)}
     onClick={onOpen}
   >
+    {task.parent && <div className="pj-parent-line" title={`Subtask của ${task.parent.key}: ${task.parent.title}`}>↳ {task.parent.key} · {task.parent.title}</div>}
     <div className="flex align-center gap-2" style={{ marginBottom: 4 }}>
       <span className="pj-task-key">{task.key}</span>
       {task.source && <span className="tw-tag neutral">{task.source.key}</span>}
@@ -151,16 +175,21 @@ const TaskCard: React.FC<{ task: any; onOpen: () => void; draggable?: boolean; s
       <PriorityBadge priority={task.priority} />
       {task.dueDate && <span className={task.isOverdue ? 'tw-overdue' : ''}>{formatDate(task.dueDate)}</span>}
       {task.milestone && <span>{task.milestone.name}</span>}
+      <SubtaskProgress task={task} />
       {task.commentCount > 0 && <span>{task.commentCount} bình luận</span>}
       {task.docCount > 0 && <span>{task.docCount} tài liệu</span>}
     </div>
+    {task.tags?.length > 0 && (
+      <div className="pj-card-tags">{task.tags.map((t: any) => <TeamTagChip key={t.id} tag={t} small />)}</div>
+    )}
   </div>
 );
 
-export const ProjectTasks: React.FC<ProjectTabProps> = ({ project, openTask, version }) => {
+export const ProjectTasks: React.FC<ProjectTabProps> = ({ project, reloadProject, openTask, version }) => {
   const { tasks, reload, setTasks } = useTasks(project.id, version);
   const [view, setView] = useState('board');
-  const [filters, setFilters] = useState({ q: '', sourceId: '', assigneeId: '', milestoneId: '', showDone: true });
+  const [filters, setFilters] = useState({ q: '', sourceId: '', assigneeId: '', milestoneId: '', tagId: '', showDone: true, showSubtasks: true });
+  const tags = projectTags(project);
   const [creating, setCreating] = useState(false);
   const [dragOver, setDragOver] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -168,10 +197,12 @@ export const ProjectTasks: React.FC<ProjectTabProps> = ({ project, openTask, ver
 
   const filtered = useMemo(() => (tasks || []).filter((t) => {
     const q = filters.q.trim().toLowerCase();
-    if (q && !`${t.key} ${t.title} ${t.description || ''}`.toLowerCase().includes(q)) return false;
+    if (q && !`${t.key} ${t.title} ${t.description || ''} ${(t.tags || []).map((g: any) => g.name).join(' ')}`.toLowerCase().includes(q)) return false;
     if (filters.sourceId && (filters.sourceId === 'none' ? t.sourceId : t.sourceId !== filters.sourceId)) return false;
     if (filters.assigneeId && (filters.assigneeId === 'none' ? t.assigneeId : t.assigneeId !== filters.assigneeId)) return false;
     if (filters.milestoneId && (filters.milestoneId === 'none' ? t.milestoneId : t.milestoneId !== filters.milestoneId)) return false;
+    if (filters.tagId && !(t.tagIds || []).includes(filters.tagId)) return false;
+    if (!filters.showSubtasks && t.parentId) return false;
     if (!filters.showDone && !OPEN_STATUSES.includes(t.status)) return false;
     return true;
   }), [tasks, filters]);
@@ -202,7 +233,7 @@ export const ProjectTasks: React.FC<ProjectTabProps> = ({ project, openTask, ver
       <div className="tw-toolbar">
         <div className="pj-search">
           <Search size={14} />
-          <input className="form-input" placeholder="Tìm theo mã, tiêu đề..." value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} />
+          <input className="form-input" placeholder="Tìm theo mã, tiêu đề, tag..." value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} />
         </div>
         <select className="form-input" style={{ width: 'auto' }} value={filters.sourceId} onChange={(e) => setFilters({ ...filters, sourceId: e.target.value })}>
           <option value="">Mọi source</option>
@@ -221,8 +252,17 @@ export const ProjectTasks: React.FC<ProjectTabProps> = ({ project, openTask, ver
             <option value="none">Không milestone</option>
           </select>
         )}
+        {tags.length > 0 && (
+          <select className="form-input" style={{ width: 'auto' }} value={filters.tagId} onChange={(e) => setFilters({ ...filters, tagId: e.target.value })}>
+            <option value="">Mọi tag</option>
+            {tags.map((t: any) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        )}
         <label className="flex align-center gap-1" style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
           <input type="checkbox" checked={filters.showDone} onChange={(e) => setFilters({ ...filters, showDone: e.target.checked })} /> Hiện task đã xong
+        </label>
+        <label className="flex align-center gap-1" style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+          <input type="checkbox" checked={filters.showSubtasks} onChange={(e) => setFilters({ ...filters, showSubtasks: e.target.checked })} /> Hiện subtask
         </label>
         <div className="tw-segmented" style={{ marginLeft: 'auto' }}>
           {VIEWS.map((v) => <button key={v.value} className={view === v.value ? 'active' : ''} onClick={() => setView(v.value)}>{v.label}</button>)}
@@ -306,12 +346,21 @@ export const ProjectTasks: React.FC<ProjectTabProps> = ({ project, openTask, ver
       {tasks.length > 0 && view === 'list' && (
         <div className="table-container">
           <table>
-            <thead><tr><th>Mã</th><th>Tiêu đề</th><th>Source</th><th>Người làm</th><th>Trạng thái</th><th>Ưu tiên</th><th>Deadline</th><th>Milestone</th></tr></thead>
+            <thead><tr><th>Mã</th><th>Tiêu đề</th><th>Tag</th><th>Source</th><th>Người làm</th><th>Trạng thái</th><th>Ưu tiên</th><th>Deadline</th><th>Milestone</th></tr></thead>
             <tbody>
               {filtered.map((t) => (
                 <tr key={t.id} style={{ cursor: 'pointer' }} onClick={() => openTask(t.key)}>
                   <td className="pj-task-key">{t.key}</td>
-                  <td style={{ fontWeight: 500 }}>{t.title}</td>
+                  <td style={{ fontWeight: 500 }}>
+                    {t.parent && <div className="pj-parent-line">↳ {t.parent.key}</div>}
+                    {t.title}
+                    {t.subtaskCount > 0 && <span style={{ marginLeft: 6, fontWeight: 400, fontSize: '0.75rem', color: 'var(--text-muted)' }}><SubtaskProgress task={t} /></span>}
+                  </td>
+                  <td>
+                    <div className="flex gap-1" style={{ flexWrap: 'wrap' }}>
+                      {(t.tags || []).map((tag: any) => <TeamTagChip key={tag.id} tag={tag} small />)}
+                    </div>
+                  </td>
                   <td>{t.source?.key || '—'}</td>
                   <td>{t.assignee?.fullName || <span style={{ color: 'var(--text-muted)' }}>Chưa giao</span>}</td>
                   <td><TeamStatusBadge status={t.status} /></td>
@@ -328,7 +377,12 @@ export const ProjectTasks: React.FC<ProjectTabProps> = ({ project, openTask, ver
       {creating && (
         <TaskFormModal
           project={project}
-          initial={{ sourceId: filters.sourceId && filters.sourceId !== 'none' ? filters.sourceId : '' }}
+          initial={{
+            sourceId: filters.sourceId && filters.sourceId !== 'none' ? filters.sourceId : '',
+            tagIds: filters.tagId ? [filters.tagId] : []
+          }}
+          parentOptions={tasks.filter((t) => !t.parentId && OPEN_STATUSES.includes(t.status))}
+          onTagCreated={reloadProject}
           onClose={() => setCreating(false)}
           onCreated={(task) => { setCreating(false); reload(); openTask(task.key); }}
         />

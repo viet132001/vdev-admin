@@ -1604,6 +1604,18 @@ button.vl-row-open:hover { background-color: var(--bg-hover); }
   border: 1px solid var(--border-color); background-color: var(--bg-hover); color: var(--text-main); white-space: nowrap;
 }
 .pj-task-key { font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-muted); white-space: nowrap; }
+/* Team task tags & subtasks */
+.pj-tag { color: var(--text-main); }
+.pj-tag-remove { border: none; background: none; color: var(--text-muted); cursor: pointer; padding: 0; line-height: 1; font-size: 0.85rem; }
+.pj-tag-remove:hover { color: var(--danger); }
+.pj-tag-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 34px; padding: 4px 6px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background-color: var(--bg-card); }
+.pj-tag-input { flex: 1; min-width: 120px; border: none; outline: none; background: transparent; color: var(--text-main); font-size: 0.85rem; padding: 2px; }
+.pj-card-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.pj-parent-line { font-size: 0.72rem; color: var(--text-muted); margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-subtask-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-card); color: var(--text-main); font-size: 0.85rem; text-align: left; cursor: pointer; }
+.pj-subtask-row:hover { border-color: var(--primary); }
+.pj-subtask-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-subtask-row.done .pj-subtask-title { text-decoration: line-through; color: var(--text-muted); }
 .pj-avatar {
   display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border-radius: 50%;
   background-color: var(--bg-hover); border: 1px solid var(--border-color); color: var(--text-main); font-weight: 600; line-height: 1;

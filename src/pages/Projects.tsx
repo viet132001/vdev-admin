@@ -316,6 +316,8 @@ export const Projects: React.FC = () => {
           project={project}
           onClose={() => openTask(null)}
           onChanged={() => setVersion((v) => v + 1)}
+          onOpenTask={openTask}
+          onProjectChanged={refresh}
           liveTick={liveTick}
         />
       )}

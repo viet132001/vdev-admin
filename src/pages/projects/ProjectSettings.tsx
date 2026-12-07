@@ -3,7 +3,7 @@ import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import { api, getErrorMessage } from '../../services/api';
 import { useBusy } from '../tasks/agent';
 import { ConfirmDialog, toDateInput, type ConfirmState } from '../tasks/shared';
-import { roleAtLeast, type ProjectTabProps } from './shared';
+import { projectTags, roleAtLeast, type ProjectTabProps } from './shared';
 import { IntegrationSettings } from './IntegrationSettings';
 
 const EMPTY_SOURCE = { key: '', name: '', description: '', repoUrl: '', techStack: '', leadId: '' };
@@ -74,6 +74,66 @@ const SourceForm: React.FC<{ project: any; source?: any; onClose: () => void; on
           <button type="submit" className="btn btn-primary" disabled={!!busy}>Lưu</button>
         </div>
       </form>
+    </div>
+  );
+};
+
+// Project-wide tags: rename / recolour here; deleting removes the tag from every task
+const TagSettings: React.FC<{ project: any; reloadProject: () => void; onConfirm: (state: ConfirmState) => void }> = ({ project, reloadProject, onConfirm }) => {
+  const tags = projectTags(project);
+  const [name, setName] = useState('');
+  const { busy, run } = useBusy();
+
+  const create = (e: React.FormEvent) => {
+    e.preventDefault();
+    run('create', async () => {
+      if (!name.trim()) return;
+      try {
+        await api.post(`/api/team-projects/${project.id}/tags`, { name: name.trim() });
+        setName('');
+        reloadProject();
+      } catch (err) {
+        alert(getErrorMessage(err, 'Không tạo được tag'));
+      }
+    });
+  };
+
+  const update = (tag: any, body: Record<string, any>) =>
+    run(`tag-${tag.id}`, async () => {
+      try {
+        await api.patch(`/api/team-projects/${project.id}/tags/${tag.id}`, body);
+        reloadProject();
+      } catch (err) {
+        alert(getErrorMessage(err, 'Không lưu được tag'));
+        reloadProject();
+      }
+    });
+
+  return (
+    <div className="card flex flex-col gap-2">
+      <b>Tag ({tags.length})</b>
+      <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Tag dùng chung cho mọi task của dự án. Thành viên tạo tag mới ngay trong task; Claude qua MCP gắn tag bằng tên.</span>
+      <form className="flex gap-2" onSubmit={create}>
+        <input className="form-input" style={{ flex: 1 }} maxLength={40} placeholder="Tên tag mới, vd. Bug, UI, Hotfix" value={name} onChange={(e) => setName(e.target.value)} />
+        <button className="btn btn-secondary btn-sm" type="submit" disabled={!name.trim() || busy === 'create'}><Plus size={14} /> Thêm tag</button>
+      </form>
+      {tags.map((t: any) => (
+        <div key={t.id} className="pj-row">
+          <input type="color" aria-label={`Màu của tag ${t.name}`} value={t.color || '#71717a'}
+            style={{ width: 28, height: 28, padding: 0, border: 'none', background: 'none', cursor: 'pointer', flexShrink: 0 }}
+            onChange={(e) => update(t, { color: e.target.value })} />
+          <input className="form-input" style={{ flex: 1 }} maxLength={40} defaultValue={t.name} key={t.name}
+            onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== t.name) update(t, { name: v }); else e.target.value = t.name; }} />
+          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{t.taskCount ?? 0} task</span>
+          <button className="icon-btn danger" title="Xoá tag" onClick={() => onConfirm({
+            title: `Xoá tag "${t.name}"?`, message: `Tag sẽ bị gỡ khỏi ${t.taskCount ?? 0} task. Task không bị xoá.`, confirmLabel: 'Xoá tag',
+            action: async () => {
+              try { await api.delete(`/api/team-projects/${project.id}/tags/${t.id}`); reloadProject(); }
+              catch (err) { alert(getErrorMessage(err, 'Không xoá được tag')); }
+            }
+          })}><Trash2 size={14} /></button>
+        </div>
+      ))}
     </div>
   );
 };
@@ -162,6 +222,8 @@ export const ProjectSettings: React.FC<ProjectTabProps & { onDeleted: () => void
           </div>
         ))}
       </div>
+
+      <TagSettings project={project} reloadProject={reloadProject} onConfirm={setConfirm} />
 
       <IntegrationSettings project={project} />
 

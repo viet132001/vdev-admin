@@ -75,12 +75,17 @@ export const taskToMarkdown = (task: any, project: any) => {
     `Trạng thái: ${teamStatusMeta(task.status).label} · Ưu tiên: ${task.priority}`,
     task.assignee ? `Người làm: ${task.assignee.fullName} <${task.assignee.email}>` : 'Người làm: chưa giao',
     task.dueDate ? `Hạn: ${new Date(task.dueDate).toISOString().slice(0, 10)}` : '',
+    task.tags?.length ? `Tag: ${task.tags.map((t: any) => t.name).join(', ')}` : '',
+    task.parent ? `Subtask của: ${task.parent.key} — ${task.parent.title}` : '',
     '',
     '## Mô tả',
     task.description?.trim() || '(chưa có mô tả)',
     '',
     '## Tiêu chí nghiệm thu',
-    ...(task.acceptanceCriteria?.length ? task.acceptanceCriteria.map((c: string) => `- [ ] ${c}`) : ['(chưa có)'])
+    ...(task.acceptanceCriteria?.length ? task.acceptanceCriteria.map((c: string) => `- [ ] ${c}`) : ['(chưa có)']),
+    ...(task.subtasks?.length
+      ? ['', '## Subtask', ...task.subtasks.map((st: any) => `- [${st.status === 'DONE' ? 'x' : ' '}] ${st.key}: ${st.title} (${teamStatusMeta(st.status).label})`)]
+      : [])
   ];
   return lines.filter((l, i, arr) => l !== '' || arr[i - 1] !== '').join('\n');
 };
@@ -116,3 +121,98 @@ export const memberAvatar = (project: any, userId: string | null | undefined) =>
 
 export const memberName = (project: any, userId: string | null | undefined) =>
   project.members.find((m: any) => m.userId === userId)?.fullName || 'Chưa giao';
+
+// ---------- Tag & subtask ----------
+
+// Older backends return no `tags`; treat as empty so the screen still works
+export const projectTags = (project: any): any[] => project.tags || [];
+
+export const TeamTagChip: React.FC<{ tag: any; onRemove?: () => void; small?: boolean }> = ({ tag, onRemove, small }) => (
+  <span className="tw-tag neutral pj-tag" style={small ? { fontSize: '0.7rem', padding: '0 6px' } : undefined}>
+    <span className="tw-column-dot" style={{ backgroundColor: tag.color || 'var(--text-muted)', width: 6, height: 6 }} />
+    {tag.name}
+    {onRemove && (
+      <button type="button" className="pj-tag-remove" aria-label={`Bỏ tag ${tag.name}`} onClick={onRemove}>×</button>
+    )}
+  </span>
+);
+
+/**
+ * Pick project tags by name; typing a new name and pressing Enter creates it.
+ * `value` / `onChange` are tag ids. `onTagCreated` lets the page reload `project.tags`.
+ */
+export const TagPicker: React.FC<{
+  project: any;
+  value: string[];
+  onChange: (ids: string[]) => void;
+  onTagCreated?: () => void;
+  disabled?: boolean;
+}> = ({ project, value, onChange, onTagCreated, disabled }) => {
+  const [text, setText] = React.useState('');
+  const [created, setCreated] = React.useState<any[]>([]);
+  const [busy, setBusy] = React.useState(false);
+  const all = [...projectTags(project), ...created.filter((c) => !projectTags(project).some((t) => t.id === c.id))];
+  const selected = value.map((id) => all.find((t) => t.id === id)).filter(Boolean);
+  const listId = `pj-tags-${project.id}`;
+
+  const add = async () => {
+    const name = text.trim().replace(/\s+/g, ' ');
+    if (!name || busy) return;
+    const existing = all.find((t) => t.name.toLowerCase() === name.toLowerCase());
+    if (existing) {
+      if (!value.includes(existing.id)) onChange([...value, existing.id]);
+      setText('');
+      return;
+    }
+    setBusy(true);
+    try {
+      const tag = await api.post(`/api/team-projects/${project.id}/tags`, { name });
+      setCreated((c) => [...c, tag]);
+      onChange([...value, tag.id]);
+      setText('');
+      onTagCreated?.();
+    } catch (err) {
+      alert(getErrorMessage(err, 'Không tạo được tag'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="pj-tag-picker">
+      {selected.map((t: any) => (
+        <TeamTagChip key={t.id} tag={t} onRemove={disabled ? undefined : () => onChange(value.filter((id) => id !== t.id))} />
+      ))}
+      {!disabled && (
+        <>
+          <input
+            className="pj-tag-input"
+            list={listId}
+            value={text}
+            placeholder={selected.length ? 'Thêm tag...' : 'Gõ tên tag rồi Enter'}
+            onChange={(e) => {
+              const next = e.target.value;
+              // Picking from the datalist fills the whole name: add it right away
+              const match = all.find((t) => t.name === next);
+              if (match && !value.includes(match.id)) { onChange([...value, match.id]); setText(''); return; }
+              setText(next);
+            }}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }}
+            disabled={busy}
+          />
+          <datalist id={listId}>
+            {all.filter((t) => !value.includes(t.id)).map((t) => <option key={t.id} value={t.name} />)}
+          </datalist>
+        </>
+      )}
+      {disabled && selected.length === 0 && <span style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>—</span>}
+    </div>
+  );
+};
+
+export const SubtaskProgress: React.FC<{ task: any }> = ({ task }) =>
+  task.subtaskCount > 0 ? (
+    <span title="Subtask đã xong / tổng (không tính subtask đã huỷ)">
+      {task.subtaskDoneCount}/{task.subtaskCount} subtask
+    </span>
+  ) : null;
