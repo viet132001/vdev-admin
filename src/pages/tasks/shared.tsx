@@ -228,3 +228,39 @@ export const filtersToQuery = (f: TaskFilters) => {
   if (f.tagId) params.set('tagId', f.tagId);
   return params;
 };
+
+// Task title that wraps instead of scrolling sideways; Enter saves (blur) rather than inserting a newline
+export const TitleInput: React.FC<{
+  value: string;
+  onChange: (value: string) => void;
+  onBlur: () => void;
+  disabled?: boolean;
+  placeholder?: string;
+  style?: React.CSSProperties;
+}> = ({ value, onChange, onBlur, disabled, placeholder, style }) => {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; };
+    fit();
+    // Width changes (drawer resize, window resize) change the line count too
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [value]);
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      className="tw-title-input"
+      value={value}
+      disabled={disabled}
+      placeholder={placeholder}
+      style={style}
+      onChange={(e) => onChange(e.target.value.replace(/\n/g, ' '))}
+      onBlur={onBlur}
+      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
+    />
+  );
+};

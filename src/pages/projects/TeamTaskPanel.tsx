@@ -4,7 +4,7 @@ import { api, getErrorMessage } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useBusy } from '../tasks/agent';
 import { Markdown } from '../tasks/PlanPanel';
-import { ConfirmDialog, PRIORITY_OPTIONS, formatDate, toDateInput, type ConfirmState } from '../tasks/shared';
+import { ConfirmDialog, PRIORITY_OPTIONS, TitleInput, formatDate, toDateInput, type ConfirmState } from '../tasks/shared';
 import { Avatar, OPEN_STATUSES, ProgressBar, TEAM_STATUS, TagPicker, TeamStatusBadge, aiPrompt, copyText, roleAtLeast, taskToMarkdown, teamStatusMeta } from './shared';
 
 const ACTION_LABEL: Record<string, string> = {
@@ -229,11 +229,10 @@ export const TeamTaskPanel: React.FC<{
           {!task && !error && <div className="loading-container"><span className="spinner" /> Đang tải...</div>}
           {task && (
             <>
-              <input
-                className="tw-title-input"
+              <TitleInput
                 value={title}
                 disabled={!canEdit}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={setTitle}
                 onBlur={() => title.trim() && title.trim() !== task.title && patch({ title: title.trim() })}
                 style={{ fontSize: '1.5rem' }}
               />

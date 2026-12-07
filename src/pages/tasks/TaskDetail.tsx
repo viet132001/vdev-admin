@@ -7,7 +7,7 @@ import {
 import { BlockEditor, parseContent, type Block } from './BlockEditor';
 import { TaskReview } from './TaskReview';
 import {
-  COLOR_PRESETS, PRIORITY_OPTIONS, STATUS_OPTIONS, Popover, StatusBadge, TagChip, formatDate, isOverdue, toDateInput,
+  COLOR_PRESETS, PRIORITY_OPTIONS, STATUS_OPTIONS, Popover, StatusBadge, TagChip, TitleInput, formatDate, isOverdue, toDateInput,
   type ConfirmState
 } from './shared';
 
@@ -356,14 +356,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({ taskId, projects, tags, 
               <Plus size={12} /> Thêm icon
             </button>
           )}
-          <input
-            className="tw-title-input"
-            value={title}
-            placeholder="Không có tiêu đề"
-            onChange={(e) => setTitle(e.target.value)}
-            onBlur={saveTitle}
-            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-          />
+          <TitleInput value={title} placeholder="Không có tiêu đề" onChange={setTitle} onBlur={saveTitle} />
 
           {hasReview && (
             <div className="tabs" style={{ marginTop: 8 }}>
