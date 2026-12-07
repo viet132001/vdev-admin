@@ -807,6 +807,10 @@ input[type='checkbox'], input[type='radio'], input[type='range'], progress { acc
   padding: 10px; cursor: pointer; box-shadow: var(--shadow-sm); font-size: 0.85rem; position: relative;
 }
 .tw-card:hover { border-color: var(--border-strong); }
+/* Team board: delete button shows on hover (always on touch screens) */
+.pj-card-delete { position: absolute; top: 6px; right: 6px; opacity: 0; transition: opacity 0.15s; background-color: var(--bg-card); }
+.tw-card:hover .pj-card-delete, .pj-card-delete:focus-visible { opacity: 1; }
+@media (hover: none) { .pj-card-delete { opacity: 1; } }
 .tw-card.dragging { opacity: 0.4; }
 .tw-drop-line { height: 3px; border-radius: 2px; background-color: var(--primary); margin: -2px 0; }
 .tw-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 0.7rem; color: var(--text-muted); }

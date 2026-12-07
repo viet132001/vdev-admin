@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Search, X } from 'lucide-react';
+import { Plus, Search, Trash2, X } from 'lucide-react';
 import { api, getErrorMessage } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import { useBusy } from '../tasks/agent';
-import { PRIORITY_OPTIONS, PriorityBadge, formatDate } from '../tasks/shared';
+import { ConfirmDialog, PRIORITY_OPTIONS, PriorityBadge, formatDate, type ConfirmState } from '../tasks/shared';
 import { Avatar, OPEN_STATUSES, SubtaskProgress, TEAM_STATUS, TagPicker, TeamStatusBadge, TeamTagChip, projectTags, roleAtLeast, useTasks, type ProjectTabProps } from './shared';
 
 const VIEWS = [
@@ -153,13 +154,29 @@ export const TaskFormModal: React.FC<{
   );
 };
 
-const TaskCard: React.FC<{ task: any; onOpen: () => void; draggable?: boolean; showStatus?: boolean }> = ({ task, onOpen, draggable, showStatus }) => (
+// Delete button for cards / rows: stops the click so it doesn't open the task
+const DeleteTaskButton: React.FC<{ task: any; onDelete: (task: any) => void; className?: string }> = ({ task, onDelete, className }) => (
+  <button
+    type="button"
+    className={`icon-btn danger ${className || ''}`}
+    title={`Xoá ${task.key}`}
+    aria-label={`Xoá task ${task.key}`}
+    draggable={false}
+    onMouseDown={(e) => e.stopPropagation()}
+    onClick={(e) => { e.stopPropagation(); onDelete(task); }}
+  >
+    <Trash2 size={14} />
+  </button>
+);
+
+const TaskCard: React.FC<{ task: any; onOpen: () => void; draggable?: boolean; showStatus?: boolean; onDelete?: (task: any) => void }> = ({ task, onOpen, draggable, showStatus, onDelete }) => (
   <div
     className="tw-card"
     draggable={draggable}
     onDragStart={(e) => e.dataTransfer.setData('text/task', task.id)}
     onClick={onOpen}
   >
+    {onDelete && <DeleteTaskButton task={task} onDelete={onDelete} className="pj-card-delete" />}
     {task.parent && <div className="pj-parent-line" title={`Subtask của ${task.parent.key}: ${task.parent.title}`}>↳ {task.parent.key} · {task.parent.title}</div>}
     <div className="flex align-center gap-2" style={{ marginBottom: 4 }}>
       <span className="pj-task-key">{task.key}</span>
@@ -193,7 +210,31 @@ export const ProjectTasks: React.FC<ProjectTabProps> = ({ project, reloadProject
   const [creating, setCreating] = useState(false);
   const [dragOver, setDragOver] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [confirm, setConfirm] = useState<ConfirmState | null>(null);
+  const { user } = useAuth();
   const canEdit = roleAtLeast(project.myRole, 'MEMBER');
+  // Same rule as the backend: the task's creator or a manager
+  const canDelete = (t: any) => canEdit && (t.reporterId === user?.id || roleAtLeast(project.myRole, 'MANAGER'));
+  const deleteHandler = (t: any) => (canDelete(t) ? askDelete : undefined);
+
+  const askDelete = (t: any) =>
+    setConfirm({
+      title: `Xoá task ${t.key}?`,
+      message: t.subtaskCount > 0
+        ? `"${t.title}" cùng bình luận và lịch sử sẽ bị ẩn khỏi dự án. ${t.subtaskCount} subtask được giữ lại thành task thường.`
+        : `"${t.title}" cùng bình luận và lịch sử sẽ bị ẩn khỏi dự án.`,
+      confirmLabel: 'Xoá task',
+      action: async () => {
+        // Optimistic: drop it from the board right away; reload restores it on error
+        setTasks((prev) => prev && prev.filter((x) => x.id !== t.id));
+        try {
+          await api.delete(`/api/team-tasks/${t.id}`);
+        } catch (err) {
+          alert(getErrorMessage(err, 'Không xoá được task'));
+        }
+        reload();
+      }
+    });
 
   const filtered = useMemo(() => (tasks || []).filter((t) => {
     const q = filters.q.trim().toLowerCase();
@@ -300,7 +341,7 @@ export const ProjectTasks: React.FC<ProjectTabProps> = ({ project, reloadProject
                   <span style={{ marginLeft: 'auto', color: 'var(--text-muted)', fontWeight: 400 }}>{list.length}</span>
                 </div>
                 <div className="tw-column-body">
-                  {list.map((t) => <TaskCard key={t.id} task={t} draggable={canEdit} onOpen={() => openTask(t.key)} />)}
+                  {list.map((t) => <TaskCard key={t.id} task={t} draggable={canEdit} onOpen={() => openTask(t.key)} onDelete={deleteHandler(t)} />)}
                   {dragging && <div className="tw-drop-zone">Thả vào {s.label}</div>}
                 </div>
               </div>
@@ -333,7 +374,7 @@ export const ProjectTasks: React.FC<ProjectTabProps> = ({ project, reloadProject
                       <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}>{items.filter((t) => OPEN_STATUSES.includes(t.status)).length} đang mở</span>
                     </div>
                     <div className="pj-card-grid">
-                      {items.map((t) => <TaskCard key={t.id} task={t} showStatus onOpen={() => openTask(t.key)} />)}
+                      {items.map((t) => <TaskCard key={t.id} task={t} showStatus onOpen={() => openTask(t.key)} onDelete={deleteHandler(t)} />)}
                     </div>
                   </div>
                 ))}
@@ -346,7 +387,7 @@ export const ProjectTasks: React.FC<ProjectTabProps> = ({ project, reloadProject
       {tasks.length > 0 && view === 'list' && (
         <div className="table-container">
           <table>
-            <thead><tr><th>Mã</th><th>Tiêu đề</th><th>Tag</th><th>Source</th><th>Người làm</th><th>Trạng thái</th><th>Ưu tiên</th><th>Deadline</th><th>Milestone</th></tr></thead>
+            <thead><tr><th>Mã</th><th>Tiêu đề</th><th>Tag</th><th>Source</th><th>Người làm</th><th>Trạng thái</th><th>Ưu tiên</th><th>Deadline</th><th>Milestone</th><th aria-label="Thao tác" /></tr></thead>
             <tbody>
               {filtered.map((t) => (
                 <tr key={t.id} style={{ cursor: 'pointer' }} onClick={() => openTask(t.key)}>
@@ -367,6 +408,7 @@ export const ProjectTasks: React.FC<ProjectTabProps> = ({ project, reloadProject
                   <td><PriorityBadge priority={t.priority} /></td>
                   <td className={t.isOverdue ? 'tw-overdue' : ''}>{formatDate(t.dueDate) || '—'}</td>
                   <td>{t.milestone?.name || '—'}</td>
+                  <td style={{ width: 1 }}>{canDelete(t) && <DeleteTaskButton task={t} onDelete={askDelete} />}</td>
                 </tr>
               ))}
             </tbody>
@@ -387,6 +429,7 @@ export const ProjectTasks: React.FC<ProjectTabProps> = ({ project, reloadProject
           onCreated={(task) => { setCreating(false); reload(); openTask(task.key); }}
         />
       )}
+      <ConfirmDialog state={confirm} onClose={() => setConfirm(null)} />
     </div>
   );
 };
