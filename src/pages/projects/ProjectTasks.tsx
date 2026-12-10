@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Plus, Search, Trash2, X } from 'lucide-react';
 import { api, getErrorMessage } from '../../services/api';
-import { useAuth } from '../../context/AuthContext';
+import { hasRole, useAuth } from '../../context/AuthContext';
 import { useBusy } from '../tasks/agent';
 import { ConfirmDialog, PRIORITY_OPTIONS, PriorityBadge, formatDate, type ConfirmState } from '../tasks/shared';
 import { Avatar, OPEN_STATUSES, SubtaskProgress, TEAM_STATUS, TagPicker, TeamStatusBadge, TeamTagChip, projectTags, roleAtLeast, useTasks, type ProjectTabProps } from './shared';
@@ -214,7 +214,7 @@ export const ProjectTasks: React.FC<ProjectTabProps> = ({ project, reloadProject
   const { user } = useAuth();
   const canEdit = roleAtLeast(project.myRole, 'MEMBER');
   // Same rule as the backend: the task's creator or a manager
-  const canDelete = (t: any) => canEdit && (t.reporterId === user?.id || roleAtLeast(project.myRole, 'MANAGER'));
+  const canDelete = (t: any) => (canEdit && (t.reporterId === user?.id || roleAtLeast(project.myRole, 'MANAGER'))) || hasRole(user, 'ADMIN');
   const deleteHandler = (t: any) => (canDelete(t) ? askDelete : undefined);
 
   const askDelete = (t: any) =>

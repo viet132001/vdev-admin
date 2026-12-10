@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Bot, Copy, FileText, Plus, Trash2, X } from 'lucide-react';
 import { api, getErrorMessage } from '../../services/api';
-import { useAuth } from '../../context/AuthContext';
+import { hasRole, useAuth } from '../../context/AuthContext';
 import { useBusy } from '../tasks/agent';
 import { Markdown } from '../tasks/PlanPanel';
 import { ConfirmDialog, PRIORITY_OPTIONS, TitleInput, formatDate, toDateInput, type ConfirmState } from '../tasks/shared';
@@ -202,7 +202,7 @@ export const TeamTaskPanel: React.FC<{
     return value;
   };
 
-  const canDelete = task && (task.reporterId === user?.id || roleAtLeast(task.myRole, 'MANAGER'));
+  const canDelete = task && (task.reporterId === user?.id || roleAtLeast(task.myRole, 'MANAGER') || hasRole(user, 'ADMIN'));
 
   return (
     <div className="tw-drawer-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>

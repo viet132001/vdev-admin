@@ -99,7 +99,7 @@ Luồng FE: mở link ⇒ chưa đăng nhập thì lưu đường dẫn vào `se
 | POST | `/api/team-projects/:id/tasks/bulk` | MEMBER | `{ tasks: [5.1] }`, 1–50 task, mã liên tiếp |
 | GET | `/api/team-tasks/:ref` | VIEWER | Task card + `source` đầy đủ, `myRole`, `subtasks[]` (task card, theo số), `comments[]`, `activity[]` (50 mới nhất), `docs[] { id, title, url, updatedAt }` |
 | PATCH | `/api/team-tasks/:ref` | MEMBER | Mọi trường của 5.1 + `blockedReason`; `null` để xoá ngày / người làm / source / milestone / task cha; `tagIds` thay cả danh sách. Ghi `TeamTaskActivity` cho trường thay đổi |
-| DELETE | `/api/team-tasks/:ref` | người tạo hoặc MANAGER | Subtask của task bị xoá được giữ lại, thành task chính |
+| DELETE | `/api/team-tasks/:ref` | người tạo, MANAGER hoặc ADMIN hệ thống | Subtask của task bị xoá được giữ lại, thành task chính |
 | GET / POST | `/api/team-tasks/:ref/comments` | VIEWER / MEMBER | `{ content }` |
 | DELETE | `/api/team-tasks/:ref/comments/:commentId` | người viết hoặc MANAGER | |
 
