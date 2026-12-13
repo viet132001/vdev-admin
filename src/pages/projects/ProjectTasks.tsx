@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Plus, Search, Trash2, X } from 'lucide-react';
 import { api, getErrorMessage } from '../../services/api';
+import { MarkdownEditor } from './MarkdownEditor';
 import { hasRole, useAuth } from '../../context/AuthContext';
 import { useBusy } from '../tasks/agent';
 import { ConfirmDialog, PRIORITY_OPTIONS, PriorityBadge, formatDate, type ConfirmState } from '../tasks/shared';
@@ -138,7 +139,7 @@ export const TaskFormModal: React.FC<{
           </div>
           <div className="form-group">
             <label className="form-label">Mô tả (Markdown) — viết đủ để người hoặc AI làm được ngay</label>
-            <textarea className="form-input pj-mono" rows={10} value={form.description} onChange={(e) => set({ description: e.target.value })} />
+            <MarkdownEditor projectId={project.id} value={form.description} onChange={(description) => set({ description })} />
           </div>
           <div className="form-group">
             <label className="form-label">Tiêu chí nghiệm thu (mỗi dòng một tiêu chí)</label>

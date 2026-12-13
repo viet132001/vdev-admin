@@ -1630,6 +1630,8 @@ button.vl-row-open:hover { background-color: var(--bg-hover); }
 .pj-form-row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
 .pj-form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
 .pj-mono { font-family: var(--font-mono); font-size: 0.8rem; line-height: 1.5; }
+.pj-drop-target { border-color: var(--primary); border-style: dashed; }
+.tw-md-img { display: block; max-width: 100%; max-height: 480px; margin: 6px 0; border: 1px solid var(--border-color); border-radius: var(--radius-sm); }
 .pj-search { position: relative; display: flex; align-items: center; color: var(--text-muted); }
 .pj-search svg { position: absolute; left: 9px; pointer-events: none; }
 .pj-search .form-input { padding-left: 28px; width: 220px; }

@@ -36,8 +36,10 @@ const renderLinks = (text: string, key: number) =>
   });
 
 const renderInline = (text: string) =>
-  text.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g).map((part, i) => {
+  text.split(/(`[^`]+`|\*\*[^*]+\*\*|!?\[[^\]]*\]\(https?:\/\/[^\s)]+\))/g).map((part, i) => {
     if (part.startsWith('`') && part.endsWith('`')) return <code key={i} className="tw-inline-code">{part.slice(1, -1)}</code>;
+    const img = /^!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)$/.exec(part);
+    if (img) return <a key={i} href={img[2]} {...linkProps}><img className="tw-md-img" src={img[2]} alt={img[1]} loading="lazy" /></a>;
     if (part.startsWith('**') && part.endsWith('**')) return <b key={i}>{renderLinks(part.slice(2, -2), i)}</b>;
     const md = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/.exec(part);
     if (md) return <a key={i} href={md[2]} {...linkProps}>{md[1]}</a>;

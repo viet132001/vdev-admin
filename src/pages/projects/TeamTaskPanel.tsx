@@ -4,6 +4,7 @@ import { api, getErrorMessage } from '../../services/api';
 import { hasRole, useAuth } from '../../context/AuthContext';
 import { useBusy } from '../tasks/agent';
 import { Markdown } from '../tasks/PlanPanel';
+import { MarkdownEditor } from './MarkdownEditor';
 import { ConfirmDialog, PRIORITY_OPTIONS, TitleInput, formatDate, toDateInput, type ConfirmState } from '../tasks/shared';
 import { Avatar, OPEN_STATUSES, ProgressBar, TEAM_STATUS, TagPicker, TeamStatusBadge, aiPrompt, copyText, roleAtLeast, taskToMarkdown, teamStatusMeta } from './shared';
 
@@ -328,7 +329,7 @@ export const TeamTaskPanel: React.FC<{
               </div>
               {editingDesc ? (
                 <div className="flex flex-col gap-2">
-                  <textarea className="form-input pj-mono" rows={14} value={desc} onChange={(e) => setDesc(e.target.value)} />
+                  <MarkdownEditor projectId={project.id} taskId={task.id} rows={14} value={desc} onChange={setDesc} />
                   <div className="flex gap-2">
                     <button className="btn btn-primary btn-sm" disabled={busy === 'desc'}
                       onClick={async () => { await patch({ description: desc }, 'desc'); setEditingDesc(false); }}>Lưu</button>

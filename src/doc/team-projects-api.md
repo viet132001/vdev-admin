@@ -138,6 +138,25 @@ Chỉ `title` bắt buộc. `assigneeId` phải là thành viên MEMBER+, `sourc
 ```
 `parent` là `null` với task chính. `subtaskCount` / `subtaskDoneCount` không tính subtask đã huỷ.
 
+### 5.3 Đính kèm ảnh / file trong mô tả (R2)
+
+Ảnh và file nằm trên Cloudflare R2 (bucket chung với avatar). BE chỉ ký URL, trình duyệt PUT thẳng lên R2, rồi chèn link Markdown vào mô tả: ảnh `![tên](url)` (hiện ảnh), file `[tên (1.2 MB)](url)`.
+
+| Method | Path | Quyền | Ghi chú |
+|---|---|---|---|
+| POST | `/api/team-projects/:id/attachments` | MEMBER | Body `{ name, contentType, size, sha256, taskId? }` → `{ attachment, uploadUrl, duplicate }`. `uploadUrl = null` khi file cùng SHA-256 đã có trong dự án: dùng lại `attachment.url`, không tải lại |
+| PUT | `uploadUrl` (R2) | — | Header `Content-Type` đúng loại đã khai, đúng `size` byte (nằm trong chữ ký), hết hạn sau 5 phút |
+| POST | `/api/team-projects/:id/attachments/:attachmentId/complete` | MEMBER | BE đọc lại cỡ file trên R2: chưa có → 409, sai cỡ → xoá file, 400; đúng → `READY` |
+| GET | `/api/team-projects/:id/attachments/usage` | VIEWER | `{ projectUsed, projectLimit, userToday, userDailyLimit, imageMax, fileMax }` |
+
+Giới hạn (`team-rules.util.ts` của BE, `src/pages/projects/attachments.ts` ở FE):
+
+* Loại: ảnh JPG / PNG / WebP / GIF tối đa **5 MB**; PDF, Word, Excel, PowerPoint, TXT, CSV, MD, JSON, ZIP tối đa **20 MB**. Không nhận HTML / SVG / JS.
+* Mỗi người **300 MB / 24 giờ** (mọi dự án), mỗi dự án **2 GB**, cả hệ thống **9 GB** (chừa dưới 10 GB miễn phí của R2).
+* File đã xin URL mà chưa xác nhận vẫn tính vào hạn mức trong 1 giờ; quá 1 giờ thì bị dọn (xoá cả trên R2) ở lần xin URL kế tiếp.
+* Chống spam: 60 request / 10 phút cho mỗi người và mỗi IP (một file = 2 request; qua MCP `attach_file` + `confirm_attachment` đếm riêng, cũng 60 lần / 10 phút mỗi người, chỉ từ chối không chặn); vượt thêm 20 lần nữa thì email bị chặn tự động như các guard upload khác. Cùng một file tải nhiều lần chỉ lưu một bản.
+* Xoá link khỏi mô tả hoặc xoá task không xoá file trên R2.
+
 ## 6. Tài liệu
 
 | Method | Endpoint | Quyền | Ghi chú |
@@ -217,6 +236,8 @@ Mọi tool chạy với quyền của chủ token (cùng luật mục 1), thay �
 | `list_docs` / `get_doc` | `project`, `task?` / `doc_id` | |
 | `save_doc` | `doc_id?` hoặc `project`, `title`, `content`, `url?`, `task?`, `source?` | Tạo mới hoặc sửa |
 | `create_milestone` | `project`, `name`, `description?`, `start_date?`, `due_date?` | Cần MANAGER |
+| `attach_file` | `project`, `file_name`, `size` (byte), `sha256` (hex), `content_type?` (đoán theo đuôi), `task?` | Bước 1/3 đính kèm (luật mục 5.3). Trả lệnh `curl --upload-file` để Claude Code chạy trên máy (bước 2); file đã có trong dự án thì trả luôn Markdown |
+| `confirm_attachment` | `project`, `attachment_id` | Bước 3/3: BE kiểm tra file trên R2, trả `![tên](url)` / `[tên (cỡ)](url)` để chèn vào `description` |
 
 Giá trị dễ đọc: `project` = mã dự án; `task` = mã task; `source` = mã source (`BE`); `assignee` = email, `me` hoặc `none`; `milestone` = tên hoặc id; ngày `YYYY-MM-DD`, `none` để xoá.
 
