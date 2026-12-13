@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api, getErrorMessage } from '../../services/api';
-import { Plus, Sparkles, Check, X, RotateCcw, Ban, Pencil, ChevronRight, CircleAlert, Terminal, Library, Undo2, Camera, GitMerge } from 'lucide-react';
+import { Plus, Sparkles, Check, X, RotateCcw, Ban, Pencil, ChevronLeft, ChevronRight, CircleAlert, Terminal, Library, Undo2, Camera, GitMerge } from 'lucide-react';
 import { PLAN_STATUS, RUN_STATUS, RUN_TYPE, agentSettingsOf, formatRelative, isActiveRun, runErrorText, useBusy } from './agent';
 import { PRIORITY_OPTIONS, RollbackDialog, StatusBadge, type ConfirmState } from './shared';
 import { AttachmentList, AttachmentPicker, ProjectDocsModal, imagesFromPaste, submitAttachments, type PendingAttachment } from './ProjectDocs';
@@ -35,30 +36,109 @@ const renderLinks = (text: string, key: number) =>
     return <React.Fragment key={`${key}-${j}`}><a href={url} {...linkProps}>{url}</a>{tail}</React.Fragment>;
   });
 
-const renderInline = (text: string) =>
+const IMG_RE = /!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g;
+// A line made only of images (what the attachment editor inserts) becomes part of a thumbnail gallery
+const IMAGE_ONLY_LINE = /^\s*(!\[[^\]]*\]\(https?:\/\/[^\s)]+\)\s*)+$/;
+
+interface MdImage { url: string; alt: string }
+type OpenImage = (url: string) => void;
+
+const Thumb: React.FC<{ image: MdImage; onOpen: OpenImage }> = ({ image, onOpen }) => (
+  <button type="button" className="tw-md-thumb" title={image.alt || 'Xem ảnh'} onClick={() => onOpen(image.url)}>
+    <img src={image.url} alt={image.alt} loading="lazy" />
+  </button>
+);
+
+const renderInline = (text: string, onOpen: OpenImage) =>
   text.split(/(`[^`]+`|\*\*[^*]+\*\*|!?\[[^\]]*\]\(https?:\/\/[^\s)]+\))/g).map((part, i) => {
     if (part.startsWith('`') && part.endsWith('`')) return <code key={i} className="tw-inline-code">{part.slice(1, -1)}</code>;
     const img = /^!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)$/.exec(part);
-    if (img) return <a key={i} href={img[2]} {...linkProps}><img className="tw-md-img" src={img[2]} alt={img[1]} loading="lazy" /></a>;
+    if (img) return <Thumb key={i} image={{ alt: img[1], url: img[2] }} onOpen={onOpen} />;
     if (part.startsWith('**') && part.endsWith('**')) return <b key={i}>{renderLinks(part.slice(2, -2), i)}</b>;
     const md = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/.exec(part);
     if (md) return <a key={i} href={md[2]} {...linkProps}>{md[1]}</a>;
     return <React.Fragment key={i}>{renderLinks(part, i)}</React.Fragment>;
   });
 
-export const Markdown: React.FC<{ text: string }> = ({ text }) => (
-  <div className="tw-markdown">
-    {text.split('\n').map((line, i) => {
-      const heading = /^(#{1,4})\s+(.*)$/.exec(line);
-      if (heading) return <div key={i} className={`tw-md-h${heading[1].length}`}>{renderInline(heading[2])}</div>;
-      const bullet = /^\s*[-*]\s+(.*)$/.exec(line);
-      if (bullet) return <div key={i} className="tw-md-li">• {renderInline(bullet[1])}</div>;
-      const numbered = /^\s*(\d+)\.\s+(.*)$/.exec(line);
-      if (numbered) return <div key={i} className="tw-md-li">{numbered[1]}. {renderInline(numbered[2])}</div>;
-      return line.trim() ? <p key={i}>{renderInline(line)}</p> : <div key={i} style={{ height: 6 }} />;
-    })}
-  </div>
-);
+const imagesIn = (text: string): MdImage[] => Array.from(text.matchAll(IMG_RE), (m) => ({ alt: m[1], url: m[2] }));
+
+// Full-size viewer: arrows / Esc on the keyboard, prev / next over every image of the same Markdown block
+const Lightbox: React.FC<{ images: MdImage[]; index: number; onIndex: (i: number) => void; onClose: () => void }> = ({ images, index, onIndex, onClose }) => {
+  const count = images.length;
+  const image = images[index];
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // Capture + stop: Esc closes only the viewer, not the task drawer behind it
+      if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
+      else if (e.key === 'ArrowRight' && count > 1) onIndex((index + 1) % count);
+      else if (e.key === 'ArrowLeft' && count > 1) onIndex((index - 1 + count) % count);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [index, count, onIndex, onClose]);
+  if (!image) return null;
+  // Portal: the task drawer may be transformed, which would trap position: fixed inside it
+  return createPortal(
+    <div className="tw-lightbox" onClick={onClose}>
+      <div className="tw-lightbox-bar" onClick={(e) => e.stopPropagation()}>
+        <span className="tw-lightbox-name">{image.alt || 'Ảnh'}{count > 1 && ` · ${index + 1} / ${count}`}</span>
+        <a href={image.url} {...linkProps}>Mở ảnh gốc</a>
+        <button type="button" className="icon-btn" title="Đóng (Esc)" onClick={onClose}><X size={18} /></button>
+      </div>
+      {count > 1 && (
+        <button type="button" className="tw-lightbox-nav prev" title="Ảnh trước (←)" onClick={(e) => { e.stopPropagation(); onIndex((index - 1 + count) % count); }}>
+          <ChevronLeft size={28} />
+        </button>
+      )}
+      <img className="tw-lightbox-img" src={image.url} alt={image.alt} onClick={(e) => e.stopPropagation()} />
+      {count > 1 && (
+        <button type="button" className="tw-lightbox-nav next" title="Ảnh sau (→)" onClick={(e) => { e.stopPropagation(); onIndex((index + 1) % count); }}>
+          <ChevronRight size={28} />
+        </button>
+      )}
+    </div>,
+    document.body
+  );
+};
+
+export const Markdown: React.FC<{ text: string }> = ({ text }) => {
+  const [open, setOpen] = useState<number | null>(null);
+  const images = imagesIn(text);
+  const onOpen: OpenImage = (url) => setOpen(Math.max(0, images.findIndex((img) => img.url === url)));
+  const close = useCallback(() => setOpen(null), []);
+
+  const lines = text.split('\n');
+  const blocks: React.ReactNode[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (IMAGE_ONLY_LINE.test(line)) {
+      // Consecutive image lines (blank lines between them allowed) share one gallery row
+      const group: MdImage[] = [];
+      let j = i;
+      while (j < lines.length && (IMAGE_ONLY_LINE.test(lines[j]) || (!lines[j].trim() && IMAGE_ONLY_LINE.test(lines[j + 1] || '')))) {
+        group.push(...imagesIn(lines[j]));
+        j++;
+      }
+      blocks.push(<div key={i} className="tw-md-gallery">{group.map((img, k) => <Thumb key={k} image={img} onOpen={onOpen} />)}</div>);
+      i = j - 1;
+      continue;
+    }
+    const heading = /^(#{1,4})\s+(.*)$/.exec(line);
+    if (heading) { blocks.push(<div key={i} className={`tw-md-h${heading[1].length}`}>{renderInline(heading[2], onOpen)}</div>); continue; }
+    const bullet = /^\s*[-*]\s+(.*)$/.exec(line);
+    if (bullet) { blocks.push(<div key={i} className="tw-md-li">• {renderInline(bullet[1], onOpen)}</div>); continue; }
+    const numbered = /^\s*(\d+)\.\s+(.*)$/.exec(line);
+    if (numbered) { blocks.push(<div key={i} className="tw-md-li">{numbered[1]}. {renderInline(numbered[2], onOpen)}</div>); continue; }
+    blocks.push(line.trim() ? <p key={i}>{renderInline(line, onOpen)}</p> : <div key={i} style={{ height: 6 }} />);
+  }
+
+  return (
+    <div className="tw-markdown">
+      {blocks}
+      {open !== null && <Lightbox images={images} index={open} onIndex={setOpen} onClose={close} />}
+    </div>
+  );
+};
 
 export const PlanStatusBadge: React.FC<{ status: string }> = ({ status }) => {
   const meta = PLAN_STATUS[status] || { label: status, color: 'var(--text-muted)' };

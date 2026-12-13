@@ -1631,7 +1631,22 @@ button.vl-row-open:hover { background-color: var(--bg-hover); }
 .pj-form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
 .pj-mono { font-family: var(--font-mono); font-size: 0.8rem; line-height: 1.5; }
 .pj-drop-target { border-color: var(--primary); border-style: dashed; }
-.tw-md-img { display: block; max-width: 100%; max-height: 480px; margin: 6px 0; border: 1px solid var(--border-color); border-radius: var(--radius-sm); }
+.tw-md-gallery { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.tw-md-thumb { display: inline-flex; padding: 0; margin: 2px 4px 2px 0; vertical-align: middle; width: 120px; height: 90px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-subtle); overflow: hidden; cursor: zoom-in; }
+.tw-md-gallery .tw-md-thumb { margin: 0; }
+.tw-md-thumb:hover { border-color: var(--primary); }
+.tw-md-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tw-lightbox { position: fixed; inset: 0; z-index: 2000; background: rgba(0, 0, 0, 0.88); display: flex; align-items: center; justify-content: center; padding: 56px 64px 24px; }
+.tw-lightbox-img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--radius-sm); cursor: default; }
+.tw-lightbox-bar { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 16px; padding: 10px 16px; color: #fafafa; font-size: 0.85rem; }
+.tw-lightbox-bar .icon-btn { color: #fafafa; }
+.tw-lightbox-bar .tw-md-link { color: #93c5fd; }
+.tw-lightbox-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tw-lightbox-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 50%; background: rgba(0, 0, 0, 0.4); color: #fafafa; cursor: pointer; }
+.tw-lightbox-nav:hover { background: rgba(255, 255, 255, 0.12); }
+.tw-lightbox-nav.prev { left: 12px; }
+.tw-lightbox-nav.next { right: 12px; }
+@media (max-width: 640px) { .tw-lightbox { padding: 52px 8px 16px; } .tw-md-thumb { width: 96px; height: 72px; } }
 .pj-search { position: relative; display: flex; align-items: center; color: var(--text-muted); }
 .pj-search svg { position: absolute; left: 9px; pointer-events: none; }
 .pj-search .form-input { padding-left: 28px; width: 220px; }
