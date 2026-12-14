@@ -98,7 +98,7 @@ Luồng FE: mở link ⇒ chưa đăng nhập thì lưu đường dẫn vào `se
 | POST | `/api/team-projects/:id/tasks` | MEMBER | Một task (5.1) |
 | POST | `/api/team-projects/:id/tasks/bulk` | MEMBER | `{ tasks: [5.1] }`, 1–50 task, mã liên tiếp |
 | GET | `/api/team-tasks/:ref` | VIEWER | Task card + `source` đầy đủ, `myRole`, `subtasks[]` (task card, theo số), `comments[]`, `activity[]` (50 mới nhất), `docs[] { id, title, url, updatedAt }` |
-| PATCH | `/api/team-tasks/:ref` | MEMBER | Mọi trường của 5.1 + `blockedReason`; `null` để xoá ngày / người làm / source / milestone / task cha; `tagIds` thay cả danh sách. Ghi `TeamTaskActivity` cho trường thay đổi |
+| PATCH | `/api/team-tasks/:ref` | MEMBER | Mọi trường của 5.1 + `blockedReason`; `null` để xoá ngày / người làm / source / milestone / task cha; `tagIds` thay cả danh sách; `afterTaskId` (kéo thả: đặt ngay sau task đó trong cột, `null` = lên đầu cột). Ghi `TeamTaskActivity` cho trường thay đổi |
 | DELETE | `/api/team-tasks/:ref` | người tạo, MANAGER hoặc ADMIN hệ thống | Subtask của task bị xoá được giữ lại, thành task chính |
 | GET / POST | `/api/team-tasks/:ref/comments` | VIEWER / MEMBER | `{ content }` |
 | DELETE | `/api/team-tasks/:ref/comments/:commentId` | người viết hoặc MANAGER | |
@@ -137,6 +137,16 @@ Chỉ `title` bắt buộc. `assigneeId` phải là thành viên MEMBER+, `sourc
 }
 ```
 `parent` là `null` với task chính. `subtaskCount` / `subtaskDoneCount` không tính subtask đã huỷ.
+
+### 5.2.1 Thứ tự task trong cột
+
+`TeamTask.position` (số thực, nhỏ lên trên); danh sách task trả theo `position`, rồi `number`.
+
+* Tạo task: lên đầu cột của trạng thái (tạo nhiều task một lần thì giữ thứ tự gửi lên).
+* `PATCH` có `afterTaskId`: đặt đúng chỗ người dùng kéo (task đứng trước phải cùng cột với trạng thái mới), `null` = lên đầu cột.
+* `PATCH` đổi trạng thái mà không gửi `afterTaskId`, hoặc mọi cập nhật qua MCP / API tích hợp: lên đầu cột.
+* Sửa trên web không đổi trạng thái: giữ nguyên chỗ.
+* Chỉ đổi thứ tự thì không phát sự kiện realtime / webhook (không có trường nào khác đổi).
 
 ### 5.3 Đính kèm ảnh / file trong mô tả (R2)
 

@@ -170,11 +170,11 @@ const DeleteTaskButton: React.FC<{ task: any; onDelete: (task: any) => void; cla
   </button>
 );
 
-const TaskCard: React.FC<{ task: any; onOpen: () => void; draggable?: boolean; showStatus?: boolean; onDelete?: (task: any) => void }> = ({ task, onOpen, draggable, showStatus, onDelete }) => (
+const TaskCard: React.FC<{ task: any; onOpen: () => void; draggable?: boolean; showStatus?: boolean; onDelete?: (task: any) => void; onDragStart?: () => void }> = ({ task, onOpen, draggable, showStatus, onDelete, onDragStart }) => (
   <div
     className="tw-card"
     draggable={draggable}
-    onDragStart={(e) => e.dataTransfer.setData('text/task', task.id)}
+    onDragStart={(e) => { e.dataTransfer.setData('text/task', task.id); onDragStart?.(); }}
     onClick={onOpen}
   >
     {onDelete && <DeleteTaskButton task={task} onDelete={onDelete} className="pj-card-delete" />}
@@ -211,6 +211,9 @@ export const ProjectTasks: React.FC<ProjectTabProps> = ({ project, reloadProject
   const [creating, setCreating] = useState(false);
   const [dragOver, setDragOver] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [dragId, setDragId] = useState<string | null>(null);
+  // Where the dragged card would land: index in the visible column, null = drop zone (top of the column)
+  const [dropAt, setDropAt] = useState<{ status: string; index: number | null } | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const { user } = useAuth();
   const canEdit = roleAtLeast(project.myRole, 'MEMBER');
@@ -249,19 +252,36 @@ export const ProjectTasks: React.FC<ProjectTabProps> = ({ project, reloadProject
     return true;
   }), [tasks, filters]);
 
-  const moveTo = async (taskId: string, status: string) => {
+  // Dropping on a card puts the task exactly there; the drop zone (no spot chosen) puts it on top of the column
+  const moveTo = async (taskId: string, status: string, index: number | null, column: any[]) => {
     const task = tasks?.find((t) => t.id === taskId);
-    if (!task || task.status === status) return;
-    // Optimistic: board feels instant, reload restores the truth on error
-    setTasks((prev) => prev && prev.map((t) => (t.id === taskId ? { ...t, status } : t)));
+    if (!task) return;
+    const before = index === null ? [] : column.slice(0, index).filter((t) => t.id !== taskId);
+    const afterId: string | null = before.length ? before[before.length - 1].id : null;
+    if (task.status === status) {
+      const at = column.findIndex((t) => t.id === taskId);
+      const currentAfter = at > 0 ? column[at - 1].id : null;
+      if (currentAfter === afterId) return;
+    }
+    // Optimistic: the server orders the same way, reload restores the truth on error
+    setTasks((prev) => {
+      if (!prev) return prev;
+      const rest = prev.filter((t) => t.id !== taskId);
+      const moved = { ...task, status };
+      let at = afterId ? rest.findIndex((t) => t.id === afterId) + 1 : rest.findIndex((t) => t.status === status);
+      if (at < 0) at = rest.length;
+      return [...rest.slice(0, at), moved, ...rest.slice(at)];
+    });
     try {
-      await api.patch(`/api/team-tasks/${taskId}`, { status });
+      await api.patch(`/api/team-tasks/${taskId}`, { ...(task.status !== status ? { status } : {}), afterTaskId: afterId });
       reload();
     } catch (err) {
-      alert(getErrorMessage(err, 'Không đổi được trạng thái'));
+      alert(getErrorMessage(err, 'Không chuyển được task'));
       reload();
     }
   };
+
+  const endDrag = () => { setDragging(false); setDragId(null); setDropAt(null); setDragOver(null); };
 
   if (!tasks) return <div className="loading-container"><span className="spinner" /> Đang tải task...</div>;
 
@@ -325,7 +345,7 @@ export const ProjectTasks: React.FC<ProjectTabProps> = ({ project, reloadProject
           style={{ overflowX: 'auto' }}
           // Deferred: changing the layout inside dragstart makes Chrome cancel the drag
           onDragStart={() => { if (canEdit) setTimeout(() => setDragging(true), 0); }}
-          onDragEnd={() => { setDragging(false); setDragOver(null); }}
+          onDragEnd={endDrag}
         >
           {TEAM_STATUS.filter((s) => filters.showDone || OPEN_STATUSES.includes(s.value)).map((s) => {
             const list = filtered.filter((t) => t.status === s.value);
@@ -333,17 +353,46 @@ export const ProjectTasks: React.FC<ProjectTabProps> = ({ project, reloadProject
               <div
                 key={s.value}
                 className={`tw-column ${dragOver === s.value ? 'drag-over' : ''}`}
-                onDragOver={(e) => { if (canEdit) { e.preventDefault(); setDragOver(s.value); } }}
-                onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(null); }}
-                onDrop={(e) => { e.preventDefault(); setDragOver(null); moveTo(e.dataTransfer.getData('text/task'), s.value); }}
+                onDragOver={(e) => {
+                  if (!canEdit) return;
+                  e.preventDefault();
+                  setDragOver(s.value);
+                  // Outside any card (header, gaps, drop zone): no spot chosen
+                  if (!(e.target as HTMLElement).closest('.pj-card-slot')) {
+                    setDropAt((prev) => (prev?.status === s.value && prev.index === null ? prev : { status: s.value, index: null }));
+                  }
+                }}
+                onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) { setDragOver(null); setDropAt(null); } }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const id = dragId || e.dataTransfer.getData('text/task');
+                  const index = dropAt?.status === s.value ? dropAt.index : null;
+                  endDrag();
+                  if (id) moveTo(id, s.value, index, list);
+                }}
               >
                 <div className="tw-column-header">
                   <span className="tw-column-dot" style={{ backgroundColor: s.color }} /> {s.label}
                   <span style={{ marginLeft: 'auto', color: 'var(--text-muted)', fontWeight: 400 }}>{list.length}</span>
                 </div>
                 <div className="tw-column-body">
-                  {list.map((t) => <TaskCard key={t.id} task={t} draggable={canEdit} onOpen={() => openTask(t.key)} onDelete={deleteHandler(t)} />)}
-                  {dragging && <div className="tw-drop-zone">Thả vào {s.label}</div>}
+                  {list.map((t, i) => (
+                    <div
+                      key={t.id}
+                      className="pj-card-slot"
+                      onDragOver={(e) => {
+                        if (!canEdit) return;
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const index = i + (e.clientY > rect.top + rect.height / 2 ? 1 : 0);
+                        setDropAt((prev) => (prev?.status === s.value && prev.index === index ? prev : { status: s.value, index }));
+                      }}
+                    >
+                      {dropAt?.status === s.value && dropAt.index === i && <div className="pj-drop-line" />}
+                      <TaskCard task={t} draggable={canEdit} onOpen={() => openTask(t.key)} onDelete={deleteHandler(t)} onDragStart={() => setDragId(t.id)} />
+                      {dropAt?.status === s.value && dropAt.index === list.length && i === list.length - 1 && <div className="pj-drop-line bottom" />}
+                    </div>
+                  ))}
+                  {dragging && <div className={`tw-drop-zone${dropAt?.status === s.value && dropAt.index === null ? ' active' : ''}`}>Thả vào đầu cột {s.label}</div>}
                 </div>
               </div>
             );
