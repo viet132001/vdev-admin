@@ -16,6 +16,7 @@ const WEBHOOK_EVENTS = [
   { value: 'task.deleted', label: 'Task bị xoá' },
   { value: 'comment.created', label: 'Bình luận mới' },
   { value: 'comment.deleted', label: 'Xoá bình luận' },
+  { value: 'comment.reacted', label: 'Thả cảm xúc' },
   { value: 'doc.saved', label: 'Tài liệu được lưu' },
   { value: 'milestone.saved', label: 'Milestone thay đổi' },
   { value: 'member.joined', label: 'Thành viên mới' }

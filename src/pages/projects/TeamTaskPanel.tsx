@@ -5,6 +5,7 @@ import { hasRole, useAuth } from '../../context/AuthContext';
 import { useBusy } from '../tasks/agent';
 import { Markdown } from '../tasks/PlanPanel';
 import { MarkdownEditor } from './MarkdownEditor';
+import { TaskComments } from './TaskComments';
 import { ConfirmDialog, PRIORITY_OPTIONS, TitleInput, formatDate, toDateInput, type ConfirmState } from '../tasks/shared';
 import { Avatar, OPEN_STATUSES, ProgressBar, TEAM_STATUS, TagPicker, TeamStatusBadge, aiPrompt, copyText, roleAtLeast, taskToMarkdown, teamStatusMeta } from './shared';
 
@@ -42,7 +43,6 @@ export const TeamTaskPanel: React.FC<{
   const [title, setTitle] = useState('');
   const [criteria, setCriteria] = useState<string[]>([]);
   const [newCriterion, setNewCriterion] = useState('');
-  const [comment, setComment] = useState('');
   const [blockedReason, setBlockedReason] = useState('');
   const [openDoc, setOpenDoc] = useState<any>(null);
   const [newDoc, setNewDoc] = useState<{ title: string; content: string; url: string } | null>(null);
@@ -109,19 +109,6 @@ export const TeamTaskPanel: React.FC<{
       alert('Trình duyệt không cho copy, hãy copy thủ công.');
     }
   };
-
-  const addComment = () =>
-    run('comment', async () => {
-      if (!comment.trim()) return;
-      try {
-        await api.post(`/api/team-tasks/${task.id}/comments`, { content: comment.trim() });
-        setComment('');
-        await load();
-        onChanged();
-      } catch (err) {
-        alert(getErrorMessage(err, 'Không gửi được bình luận'));
-      }
-    });
 
   const viewDoc = (docId: string) =>
     run('doc', async () => {
@@ -214,10 +201,10 @@ export const TeamTaskPanel: React.FC<{
           {task && (
             <>
               <button className="btn btn-secondary btn-sm" title="Prompt cho Claude Code đã kết nối MCP" onClick={() => flash('prompt', aiPrompt(task))}>
-                <Bot size={14} /> {copied === 'prompt' ? 'Đã copy' : 'Copy prompt AI'}
+                <Bot size={14} /> <span className={copied === 'prompt' ? '' : 'pj-top-label'}>{copied === 'prompt' ? 'Đã copy' : 'Copy prompt AI'}</span>
               </button>
               <button className="btn btn-secondary btn-sm" title="Toàn bộ nội dung task dạng Markdown" onClick={() => flash('md', taskToMarkdown(task, project))}>
-                <Copy size={14} /> {copied === 'md' ? 'Đã copy' : 'Copy nội dung'}
+                <Copy size={14} /> <span className={copied === 'md' ? '' : 'pj-top-label'}>{copied === 'md' ? 'Đã copy' : 'Copy nội dung'}</span>
               </button>
               {canDelete && <button className="icon-btn danger" title="Xoá task" onClick={askDelete}><Trash2 size={16} /></button>}
             </>
@@ -434,29 +421,15 @@ export const TeamTaskPanel: React.FC<{
                 )}
               </div>
 
-              <div className="tw-section-title">Bình luận ({task.comments.length})</div>
-              <div className="flex flex-col gap-2">
-                {task.comments.map((c: any) => (
-                  <div key={c.id} className="pj-comment">
-                    <Avatar name={c.author.fullName} src={c.author.avatarFileId} size={24} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                        <b style={{ color: 'var(--text-main)' }}>{c.author.fullName}</b>
-                        {c.via === 'MCP' && <span className="badge" style={{ marginLeft: 6 }}>qua Claude</span>}
-                        {' · '}{new Date(c.createdAt).toLocaleString('vi-VN')}
-                      </div>
-                      <Markdown text={c.content} />
-                    </div>
-                  </div>
-                ))}
-                {canEdit && (
-                  <div className="flex flex-col gap-2">
-                    <textarea className="form-input" rows={2} placeholder="Viết bình luận..." value={comment} onChange={(e) => setComment(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) addComment(); }} />
-                    <div><button className="btn btn-primary btn-sm" disabled={!comment.trim() || busy === 'comment'} onClick={addComment}>Gửi</button></div>
-                  </div>
-                )}
-              </div>
+              <TaskComments
+                taskId={task.id}
+                comments={task.comments}
+                canEdit={canEdit}
+                isManager={roleAtLeast(task.myRole ?? project.myRole, 'MANAGER')}
+                onComments={(update) => setTask((t: any) => ({ ...t, comments: update(t.comments) }))}
+                onChanged={onChanged}
+                setConfirm={setConfirm}
+              />
 
               <div className="tw-section-title">Lịch sử</div>
               <div className="flex flex-col gap-1" style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>

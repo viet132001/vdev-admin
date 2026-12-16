@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { NETWORK_ERROR_EVENT, NETWORK_OK_EVENT } from '../services/api';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { hasRole, useAuth } from '../context/AuthContext';
@@ -13,6 +13,7 @@ import {
   Users, Clapperboard, FolderKanban } from 'lucide-react';
 import { SettingsModal } from './SettingsModal';
 import { UserAvatar } from './UserAvatar';
+import { NotificationButton, NotificationPanel, useUnreadNotifications } from './NotificationBell';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -34,6 +35,10 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [offline, setOffline] = useState(false);
+  const [unread, setUnread] = useUnreadNotifications(!!user);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const closeNotifications = useCallback(() => setNotificationsOpen(false), []);
+  const toggleNotifications = () => { setNotificationsOpen((v) => !v); setIsSidebarOpen(false); };
 
   useEffect(() => {
     const onError = () => setOffline(true);
@@ -79,15 +84,18 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
         </button>
         <Brand />
         {user ? (
-          <button
-            type="button"
-            className="user-avatar user-avatar-btn"
-            onClick={() => setSettingsOpen(true)}
-            aria-label="Mở cài đặt"
-            title="Cài đặt"
-          >
-            <UserAvatar user={user} />
-          </button>
+          <div className="flex align-center gap-2">
+            <NotificationButton unread={unread} onClick={toggleNotifications} />
+            <button
+              type="button"
+              className="user-avatar user-avatar-btn"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="Mở cài đặt"
+              title="Cài đặt"
+            >
+              <UserAvatar user={user} />
+            </button>
+          </div>
         ) : <span style={{ width: 34 }} />}
       </div>
 
@@ -100,6 +108,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
       <aside className={`sidebar ${isSidebarOpen ? 'open' : ''}`}>
         <div className="sidebar-head">
           <Brand />
+          {user && <span className="nt-sidebar-bell"><NotificationButton unread={unread} onClick={toggleNotifications} /></span>}
           <button
             className="hamburger-btn"
             style={{ display: 'var(--mobile-close-display)' }}
@@ -161,6 +170,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
         {children}
       </main>
 
+      {notificationsOpen && <NotificationPanel unread={unread} onUnread={setUnread} onClose={closeNotifications} />}
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} onLogout={handleLogout} />}
     </div>
   );

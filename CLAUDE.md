@@ -17,7 +17,8 @@ src/App.tsx                   router (basename "/vdev-admin"), ProtectedRoute / 
 src/context/ThemeContext.tsx  ThemeProvider + useTheme(): Sáng / Tối / Hệ thống, lưu localStorage vdev_theme, ghi <html data-theme>
 src/context/AuthContext.tsx   AuthProvider + useAuth(): login / register / logout / Google login, tải /api/auth/profile; hasRole(user, ...roles)
 src/services/api.ts           API client duy nhất: api.get/post/patch/delete, authFetch, getErrorMessage, cache, isNetworkError (không có mock: BE không chạy thì báo lỗi)
-src/components/               Layout.tsx (sidebar + mobile header), ThemeToggle.tsx (ThemeSwitch ở sidebar, ThemeToggleButton ở trang đăng nhập / header mobile), MoneyInput.tsx, GoogleLoginButton.tsx
+src/components/               Layout.tsx (sidebar + mobile header), ThemeToggle.tsx (ThemeSwitch ở sidebar, ThemeToggleButton ở trang đăng nhập / header mobile), MoneyInput.tsx, GoogleLoginButton.tsx,
+                                NotificationBell.tsx (chuông thông báo task Dự án nhóm ở sidebar / header mobile, contract team-projects-api.md mục 11)
 src/pages/*.tsx               một file / trang: Tasks, Dictation, Users, Finance, Liabilities, Learning, Dashboard, Login, Register, GoogleCallback
 src/pages/tasks/              màn Tasks: TaskBoard / TaskTable / TaskCalendar (view), TaskDetail, TaskReview (diff),
                                 PlanPanel (kế hoạch Claude), ReviewQueue, RunnersModal, AgentSettingsModal,
@@ -25,7 +26,7 @@ src/pages/tasks/              màn Tasks: TaskBoard / TaskTable / TaskCalendar (
                                 BlockEditor, git.tsx (PR / git flow), agent.ts (nhãn trạng thái plan/run/PR, useBusy),
                                 shared.tsx (STATUS/PRIORITY options, ConfirmDialog, Popover, TagChip, format ngày)
 src/pages/projects/           Dự án nhóm (contract src/doc/team-projects-api.md, tách khỏi Tasks cá nhân): shared.tsx (TEAM_STATUS, TEAM_ROLES,
-                                useTasks, ProjectTabProps), ProjectOverview (dashboard), ProjectTasks (+ TaskFormModal), TeamTaskPanel (drawer chi tiết),
+                                useTasks, ProjectTabProps), ProjectOverview (dashboard), ProjectTasks (+ TaskFormModal), TeamTaskPanel (drawer chi tiết), TaskComments (bình luận: trả lời một cấp, cảm xúc, xoá),
                                 ProjectPlan (milestone), TeamDocs, ProjectMembers (mời / vai trò), ProjectSettings (source), IntegrationSettings (webhook + token tích hợp vdi_, contract src/doc/webhooks-api.md), MarkdownEditor + attachments.ts (ô mô tả task: chọn / dán / kéo ảnh, file lên R2 qua URL ký sẵn, bỏ trùng bằng SHA-256, giới hạn ở team-projects-api.md mục 5.3), live.ts (useProjectLive: SSE `/events`, rơi về polling 20 giây khi BE chưa có) + LiveBadge, McpConnectModal (token vdp_)
 src/services/afterLogin.ts    đường dẫn quay lại sau đăng nhập (sessionStorage), dùng cho link mời
 src/pages/Podcast.tsx         trang Podcast (route /podcast): form một tập, danh sách tập, tự lưu bài lên khoá học bằng useBatchRunner(pick), hẹn đăng (scheduleVideos ở lessonSave.ts)

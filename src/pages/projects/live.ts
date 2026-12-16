@@ -15,6 +15,9 @@ export interface LiveEvent {
   data?: any;
 }
 
+/** Fired on window after a live project event, so the notification bell can refresh at once */
+export const TEAM_LIVE_EVENT = 'vdev:team-live';
+
 const POLL_MS = 20_000;
 const REPROBE_MS = 5 * 60_000;
 const MAX_BACKOFF_MS = 30_000;
@@ -79,6 +82,7 @@ export const useProjectLive = (projectId: string | undefined, onEvent: (event: L
         const batch = pending;
         pending = [];
         batch.forEach((e) => handler.current(e));
+        if (batch.some((e) => e.type !== 'poll')) window.dispatchEvent(new Event(TEAM_LIVE_EVENT));
       }, 250);
     };
 

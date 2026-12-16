@@ -100,7 +100,8 @@ Luồng FE: mở link ⇒ chưa đăng nhập thì lưu đường dẫn vào `se
 | GET | `/api/team-tasks/:ref` | VIEWER | Task card + `source` đầy đủ, `myRole`, `subtasks[]` (task card, theo số), `comments[]`, `activity[]` (50 mới nhất), `docs[] { id, title, url, updatedAt }` |
 | PATCH | `/api/team-tasks/:ref` | MEMBER | Mọi trường của 5.1 + `blockedReason`; `null` để xoá ngày / người làm / source / milestone / task cha; `tagIds` thay cả danh sách; `afterTaskId` (kéo thả: đặt ngay sau task đó trong cột, `null` = lên đầu cột). Ghi `TeamTaskActivity` cho trường thay đổi |
 | DELETE | `/api/team-tasks/:ref` | người tạo, MANAGER hoặc ADMIN hệ thống | Subtask của task bị xoá được giữ lại, thành task chính |
-| GET / POST | `/api/team-tasks/:ref/comments` | VIEWER / MEMBER | `{ content }` |
+| GET / POST | `/api/team-tasks/:ref/comments` | VIEWER / MEMBER | `{ content, replyToId? }`, xem 5.4 |
+| PATCH | `/api/team-tasks/:ref/comments/:commentId/reaction` | MEMBER | `{ emoji }`, `null` = bỏ ⇒ `{ id, reactions[] }`, xem 5.4 |
 | DELETE | `/api/team-tasks/:ref/comments/:commentId` | người viết hoặc MANAGER | |
 
 ### 5.1 Body tạo task
@@ -166,6 +167,15 @@ Giới hạn (`team-rules.util.ts` của BE, `src/pages/projects/attachments.ts`
 * File đã xin URL mà chưa xác nhận vẫn tính vào hạn mức trong 1 giờ; quá 1 giờ thì bị dọn (xoá cả trên R2) ở lần xin URL kế tiếp.
 * Chống spam: 60 request / 10 phút cho mỗi người và mỗi IP (một file = 2 request; qua MCP `attach_file` + `confirm_attachment` đếm riêng, cũng 60 lần / 10 phút mỗi người, chỉ từ chối không chặn); vượt thêm 20 lần nữa thì email bị chặn tự động như các guard upload khác. Cùng một file tải nhiều lần chỉ lưu một bản.
 * Xoá link khỏi mô tả hoặc xoá task không xoá file trên R2.
+
+### 5.4 Trả lời và cảm xúc của bình luận
+
+Mỗi bình luận trả thêm `parentId` và `reactions[] { emoji, user { id, fullName } }`.
+
+* Trả lời chỉ có **một cấp**: gửi `replyToId` (bình luận cùng task, chưa xoá; sai ⇒ `404`), `parentId` luôn là bình luận gốc của luồng, kể cả khi đang trả lời một câu trả lời.
+* Xoá bình luận gốc thì các câu trả lời vẫn còn; FE gom chúng dưới dòng "Bình luận gốc đã bị xoá".
+* Mỗi người một cảm xúc cho mỗi bình luận, gửi cái khác là đổi. Được phép: 👍 ❤️ 😂 🎉 😮 😢 (`COMMENT_EMOJIS` trong `team-rules.util.ts`, FE: `TaskComments.tsx`), khác ⇒ `400`.
+* Sự kiện: `comment.created` có `comment.parentId`; đổi / bỏ cảm xúc phát `comment.reacted` với `{ task, comment { id, parentId, reactions[] }, emoji }` (webhook nhận tất cả loại sự kiện cũng nhận loại này).
 
 ## 6. Tài liệu
 
@@ -253,3 +263,24 @@ Giá trị dễ đọc: `project` = mã dự án; `task` = mã task; `source` = 
 
 
 * `assignee`, `reporter`, tác giả bình luận và `members[]` có thêm `avatarFileId` (URL ảnh đại diện trên R2, `null` nếu chưa đặt).
+
+## 11. Thông báo — `/api/team-notifications` (JWT, của chính người gọi)
+
+`TeamNotification`: `userId` (người nhận), `type`, `taskId`, `commentId?`, `status?`, `actorId?`, `actorName?`, `via`, `readAt?`. Sinh trong `emitTeamEvent`, cùng transaction với thay đổi (luật ở `team-notifications.util.ts`). Giữ 90 ngày.
+
+| `type` | Khi nào | Ai nhận |
+|---|---|---|
+| `ASSIGNED` | Tạo task có người làm, hoặc đổi người làm | Người được giao |
+| `COMMENT` | Có bình luận mới | Người được giao + người tạo task |
+| `REPLY` | Có người trả lời | Người được trả lời + người mở đầu luồng (không nhận thêm `COMMENT`) |
+| `REACTION` | Có người thả cảm xúc (`emoji`); đổi / bỏ thì thông báo cũ bị gỡ | Người viết bình luận |
+| `STATUS` | Đổi trạng thái (`status` = trạng thái mới) | Người được giao + người tạo task (người vừa được giao trong cùng lần sửa chỉ nhận `ASSIGNED`) |
+
+* Không báo việc chính mình làm, kể cả qua MCP. Thay đổi qua API tích hợp thì người cấp token vẫn được báo.
+* Không trả thông báo của dự án đã rời, task hoặc bình luận đã xoá.
+
+| Method | Endpoint | Ghi chú |
+|---|---|---|
+| GET | `?limit=30&cursor=` | `{ items[], nextCursor, unreadCount }`, mới nhất trước. Item: `{ id, type, status, emoji, via, readAt, createdAt, actor { fullName, avatarFileId }, project { id, key, name }, task { id, key, title }, excerpt }` (`excerpt` = 160 ký tự đầu của bình luận) |
+| GET | `/unread-count` | `{ unreadCount }`; FE hỏi 30 giây một lần khi tab đang mở, và ngay khi có sự kiện SSE |
+| POST | `/read` | `{ ids?[] }` (tối đa 100), bỏ trống = tất cả ⇒ `{ unreadCount }` |
