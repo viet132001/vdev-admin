@@ -91,6 +91,9 @@ export const LessonGenerator: React.FC<LessonGeneratorProps> = ({ sessions, init
   // A genre with a length of its own starts the form there, and leaving it goes back to the short default
   const genreWords = currentGenre?.words?.default;
   useEffect(() => { setForm((f) => ({ ...f, words: genreWords ?? 100 })); }, [genreWords]);
+  const vocabularyLimits = currentGenre?.vocabulary ?? VOCABULARY;
+  const genreVocabulary = currentGenre?.vocabulary?.default;
+  useEffect(() => { setForm((f) => ({ ...f, vocabulary: genreVocabulary ?? 10 })); }, [genreVocabulary]);
   const jobId = job?.id;
   const jobStatus = job?.status;
   const publishingNow = !!job && isPublishing(job);
@@ -416,20 +419,20 @@ export const LessonGenerator: React.FC<LessonGeneratorProps> = ({ sessions, init
               <div className="form-group">
                 <label className="form-label">Hình thức</label>
                 <select className="form-input" value={form.format} disabled={(currentGenre?.formats.length ?? 0) < 2} onChange={(e) => update({ format: e.target.value as 'dialogue' | 'reading' })}>
-                  {currentGenre?.formats.map((format) => <option key={format} value={format}>{format === 'dialogue' ? 'Hội thoại nam và nữ' : currentGenre.narrated ? 'Một người đọc (shadowing)' : 'Bài đọc'}</option>)}
+                  {currentGenre?.formats.map((format) => <option key={format} value={format}>{format === 'dialogue' ? 'Hội thoại nam và nữ' : currentGenre.narrated ? 'Một người đọc' : 'Bài đọc'}</option>)}
                 </select>
               </div>
               <div className="form-group">
                 <label className="form-label">Độ dài bài (số từ)</label>
-                <input type="number" required min={wordLimits.min} max={wordLimits.max} step={10} className="form-input" value={form.words} onChange={(e) => update({ words: Number(e.target.value) })} />
+                <input type="number" required min={wordLimits.min} max={wordLimits.max} step={wordLimits.max < 100 ? 5 : 10} className="form-input" value={form.words} onChange={(e) => update({ words: Number(e.target.value) })} />
                 {currentGenre?.words
-                  ? <p className="lg-meta">Từ {wordLimits.min} đến {wordLimits.max} từ, video khoảng 5–10 phút.</p>
+                  ? <p className="lg-meta">Từ {wordLimits.min} đến {wordLimits.max} từ, video khoảng {wordLimits.max < 100 ? '1 phút' : '5–10 phút'}.</p>
                   : form.video && form.words > REELS_SAFE_WORDS && <p className="lg-meta">Video có thể dài hơn 90 giây: Facebook sẽ đăng thành video thường thay vì Reels.</p>}
               </div>
               {!currentGenre?.noVocabulary && (
                 <div className="form-group">
                   <label className="form-label">Số từ vựng</label>
-                  <input type="number" required min={VOCABULARY.min} max={VOCABULARY.max} className="form-input" value={form.vocabulary} onChange={(e) => update({ vocabulary: Number(e.target.value) })} />
+                  <input type="number" required min={vocabularyLimits.min} max={vocabularyLimits.max} className="form-input" value={form.vocabulary} onChange={(e) => update({ vocabulary: Number(e.target.value) })} />
                 </div>
               )}
             </div>

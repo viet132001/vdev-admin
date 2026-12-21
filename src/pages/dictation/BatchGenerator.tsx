@@ -109,6 +109,9 @@ export const BatchGenerator: React.FC<BatchGeneratorProps> = ({ course, onOpenSe
   const wordLimits = genre?.words ?? { min: 30, max: 600 };
   const genreWords = genre?.words?.default;
   useEffect(() => { if (genreWords) setForm((f) => ({ ...f, words: genreWords })); }, [genreWords]);
+  const vocabularyLimits = genre?.vocabulary ?? { min: 0, max: 40 };
+  const genreVocabulary = genre?.vocabulary?.default;
+  useEffect(() => { if (genreVocabulary !== undefined) setForm((f) => ({ ...f, vocabulary: genreVocabulary })); }, [genreVocabulary]);
   const pending = batch.filter((job) => job.status === 'DONE' && job.videoPath && !isScheduled(job));
   const owner = batch[0] ? ownerOf(batch[0]) : null;
   // The batch takes no day the Page already posts on, booked by VDEV or by hand in Meta Business Suite
@@ -277,7 +280,7 @@ export const BatchGenerator: React.FC<BatchGeneratorProps> = ({ course, onOpenSe
               <div className="grid grid-cols-2 gap-4">
                 <div className="form-group">
                   <label className="form-label">Độ dài mỗi bài (số từ)</label>
-                  <input type="number" required min={wordLimits.min} max={wordLimits.max} step={10} className="form-input" value={form.words} onChange={(e) => setForm({ ...form, words: Number(e.target.value) })} />
+                  <input type="number" required min={wordLimits.min} max={wordLimits.max} step={wordLimits.max < 100 ? 5 : 10} className="form-input" value={form.words} onChange={(e) => setForm({ ...form, words: Number(e.target.value) })} />
                 </div>
               </div>
               <div className="form-group">
@@ -343,15 +346,15 @@ export const BatchGenerator: React.FC<BatchGeneratorProps> = ({ course, onOpenSe
                 </div>
                 <div className="form-group">
                   <label className="form-label">Độ dài mỗi bài (số từ)</label>
-                  <input type="number" required min={wordLimits.min} max={wordLimits.max} step={10} className="form-input" value={form.words} onChange={(e) => setForm({ ...form, words: Number(e.target.value) })} />
+                  <input type="number" required min={wordLimits.min} max={wordLimits.max} step={wordLimits.max < 100 ? 5 : 10} className="form-input" value={form.words} onChange={(e) => setForm({ ...form, words: Number(e.target.value) })} />
                   {genre?.words
-                    ? <p className="lg-meta">Từ {wordLimits.min} đến {wordLimits.max} từ, video khoảng 5–10 phút.</p>
+                    ? <p className="lg-meta">Từ {wordLimits.min} đến {wordLimits.max} từ, video khoảng {wordLimits.max < 100 ? '1 phút' : '5–10 phút'}.</p>
                     : form.words > 95 && <p className="lg-meta">Trên khoảng 95 từ, video có thể dài hơn 90 giây: Facebook sẽ đăng thành video thường thay vì Reels.</p>}
                 </div>
                 {!genre?.noVocabulary && (
                   <div className="form-group">
                     <label className="form-label">Số từ vựng mỗi bài</label>
-                    <input type="number" required min={0} max={40} className="form-input" value={form.vocabulary} onChange={(e) => setForm({ ...form, vocabulary: Number(e.target.value) })} />
+                    <input type="number" required min={vocabularyLimits.min} max={vocabularyLimits.max} className="form-input" value={form.vocabulary} onChange={(e) => setForm({ ...form, vocabulary: Number(e.target.value) })} />
                   </div>
                 )}
               </div>
