@@ -207,7 +207,7 @@ export const LessonGenerator: React.FC<LessonGeneratorProps> = ({ sessions, init
     update({ genre: id, videoStyle: next.styles[0].id, format: next.formats.includes(form.format) ? form.format : next.formats[0] });
   };
 
-  // A course set up as a page decides the genre and the style of its videos
+  // A course set up as a page decides the genre, and the style a lesson starts from
   const pageOf = (courseId: string) => pages.find((p) => p.courseId === courseId);
   const changeCourse = (courseId: string) => {
     const course = sessions.find((s) => s.id === courseId);
@@ -370,7 +370,7 @@ export const LessonGenerator: React.FC<LessonGeneratorProps> = ({ sessions, init
               <select className="form-input" value={form.genre} disabled={!!coursePage} onChange={(e) => changeGenre(e.target.value)}>
                 {genres.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
               </select>
-              {coursePage && <p className="lg-meta">Khoá học này đã cài đặt page: thể loại, kiểu video và luật lấy theo page, đăng lên {coursePage.channel.name}, tập tiếp theo là tập {coursePage.nextEpisode}.</p>}
+              {coursePage && <p className="lg-meta">Khoá học này đã cài đặt page: thể loại và luật lấy theo page, kiểu video đổi được cho riêng bài này, đăng lên {coursePage.channel.name}, tập tiếp theo là tập {coursePage.nextEpisode}.</p>}
               {currentGenre && !coursePage && (
                 <p className="lg-meta">
                   {currentGenre.description}. Đăng lên kênh {currentGenre.channelName}.
@@ -444,7 +444,7 @@ export const LessonGenerator: React.FC<LessonGeneratorProps> = ({ sessions, init
             {form.video && (currentGenre?.styles.length ?? 0) > 1 && (
               <div className="form-group" style={{ marginTop: 12 }}>
                 <label className="form-label">Kiểu video</label>
-                <select className="form-input" value={form.videoStyle} disabled={!!coursePage} onChange={(e) => update({ videoStyle: e.target.value })}>
+                <select className="form-input" value={form.videoStyle} onChange={(e) => update({ videoStyle: e.target.value })}>
                   {currentGenre?.styles.map((style) => <option key={style.id} value={style.id}>{style.label}</option>)}
                 </select>
               </div>
