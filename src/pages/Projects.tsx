@@ -8,8 +8,10 @@ import { formatDate } from './tasks/shared';
 import { ProgressBar, roleAtLeast, roleLabel } from './projects/shared';
 import { ProjectOverview } from './projects/ProjectOverview';
 import { ProjectTasks } from './projects/ProjectTasks';
+import { ProjectGithub } from './projects/ProjectGithub';
 import { ProjectPlan } from './projects/ProjectPlan';
 import { TeamDocs } from './projects/TeamDocs';
+import { ProjectLogs } from './projects/ProjectLogs';
 import { ProjectMembers } from './projects/ProjectMembers';
 import { ProjectSettings } from './projects/ProjectSettings';
 import { TeamTaskPanel } from './projects/TeamTaskPanel';
@@ -20,6 +22,8 @@ import { McpConnectModal } from './projects/McpConnectModal';
 const TABS = [
   { value: 'overview', label: 'Tổng quan' },
   { value: 'tasks', label: 'Công việc' },
+  { value: 'github', label: 'GitHub' },
+  { value: 'logs', label: 'Log' },
   { value: 'plan', label: 'Kế hoạch' },
   { value: 'docs', label: 'Tài liệu' },
   { value: 'members', label: 'Thành viên' },
@@ -220,6 +224,14 @@ export const Projects: React.FC = () => {
   const [mcpOpen, setMcpOpen] = useState(false);
   // Bumped after a task changes in the side panel so the open tab refetches
   const [version, setVersion] = useState(0);
+  // Project whose Log tab the backend has turned on for this user
+  const [logsProject, setLogsProject] = useState('');
+  useEffect(() => {
+    if (!project?.id) return;
+    api.get(`/api/team-projects/${project.id}/logs/status`)
+      .then((s: any) => setLogsProject(s.enabled ? project.id : ''))
+      .catch(() => setLogsProject(''));
+  }, [project?.id]);
 
   const setParam = useCallback((changes: Record<string, string | null>) => {
     setParams((prev) => {
@@ -250,7 +262,10 @@ export const Projects: React.FC = () => {
 
   // Changes made elsewhere (Claude over MCP, other members, integrations) arrive over SSE, or by polling until the BE has it
   const [liveTick, setLiveTick] = useState(0);
+  // GitHub events concern only the GitHub tab: don't refetch tasks for every CI update
+  const [githubTick, setGithubTick] = useState(0);
   const liveMode = useProjectLive(project?.id, (event) => {
+    if (event.type.startsWith('github.')) { setGithubTick((t) => t + 1); return; }
     setVersion((v) => v + 1);
     // Reload the open task panel only when the event is about that task (or we can't tell)
     if (!event.taskKey || event.taskKey === taskRef) setLiveTick((t) => t + 1);
@@ -277,7 +292,8 @@ export const Projects: React.FC = () => {
   }
   if (!project) return <div className="loading-container"><span className="spinner" /> Đang tải dự án...</div>;
 
-  const visibleTabs = TABS.filter((t) => t.value !== 'settings' || roleAtLeast(project.myRole, 'MANAGER'));
+  const visibleTabs = TABS.filter((t) => (t.value !== 'settings' || roleAtLeast(project.myRole, 'MANAGER'))
+    && (t.value !== 'logs' || logsProject === project.id));
   const ctx = { project, reloadProject: refresh, openTask, version };
 
   return (
@@ -304,6 +320,8 @@ export const Projects: React.FC = () => {
 
       {tab === 'overview' && <ProjectOverview {...ctx} />}
       {tab === 'tasks' && <ProjectTasks {...ctx} />}
+      {tab === 'github' && <ProjectGithub {...ctx} githubTick={githubTick} />}
+      {tab === 'logs' && <ProjectLogs {...ctx} />}
       {tab === 'plan' && <ProjectPlan {...ctx} />}
       {tab === 'docs' && <TeamDocs {...ctx} />}
       {tab === 'members' && <ProjectMembers {...ctx} />}
