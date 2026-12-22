@@ -1912,3 +1912,18 @@ button.gh-label:hover { color: var(--text-main); border-color: var(--text-muted)
   .gh-menu-pop, .gh-menu-pop.right { position: fixed; top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; }
   .gh-row .gh-pipeline { width: 100%; padding-left: 28px; }
 }
+
+/* Server logs tab */
+.lv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lv-bar .form-input { width: auto; max-width: 260px; padding: 6px 10px; font-size: 0.8rem; }
+.lv-bar .lv-search { flex: 1; min-width: 180px; max-width: none; }
+.lv-live { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--text-muted); }
+.lv-note { font-size: 0.85rem; color: var(--text-muted); padding: 8px 0; }
+.lv-list { border: 1px solid var(--border-color); border-radius: var(--radius-md); max-height: 65vh; overflow: auto; font-family: var(--font-mono); font-size: 0.75rem; line-height: 1.55; }
+.lv-row { display: grid; grid-template-columns: 112px 180px minmax(0, 1fr); gap: 10px; padding: 3px 10px; border-left: 3px solid transparent; border-bottom: 1px solid var(--border-color); }
+.lv-row.error { border-left-color: #cf222e; background-color: color-mix(in srgb, #cf222e 8%, transparent); }
+.lv-row.warn { border-left-color: #bf8700; background-color: color-mix(in srgb, #bf8700 8%, transparent); }
+.lv-time, .lv-source { color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lv-line { white-space: pre-wrap; overflow-wrap: anywhere; }
+.lv-more { align-self: center; }
+@media (max-width: 640px) { .lv-row { grid-template-columns: 1fr; gap: 0; } }
