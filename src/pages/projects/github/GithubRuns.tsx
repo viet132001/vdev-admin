@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronRight, ExternalLink, X } from 'lucide-react';
+import { ExternalLink, X } from 'lucide-react';
 import { Avatar, ProgressBar } from '../shared';
-import { FilterPanel, FilterSelect, Loading, Pager, PeopleChips, StateBadge, type Person } from './common';
-import { formatAgo, formatDuration, formatTime, githubBase, toQuery, useGithub } from './util';
+import { Loading, Menu, Pager, StatusIcon } from './common';
+import { formatAgo, formatDuration, formatTime, githubBase, personOptions, toQuery, useGithub, type Person } from './util';
 
 interface LogTarget { jobId: number; step?: number; title: string }
 
@@ -36,8 +36,8 @@ const Jobs: React.FC<{ base: string; runId: number; tick: number; canReadLogs: b
       {data.map((job) => (
         <div key={job.id} className="flex flex-col gap-1">
           <div className="flex align-center gap-2" style={{ flexWrap: 'wrap' }}>
+            <StatusIcon status={job.status} conclusion={job.conclusion} />
             <b style={{ fontSize: '0.85rem' }}>{job.name}</b>
-            <StateBadge status={job.status} conclusion={job.conclusion} />
             <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>
               {job.progress.done}/{job.progress.total} step {formatDuration(job.durationSec)}
             </span>
@@ -48,9 +48,9 @@ const Jobs: React.FC<{ base: string; runId: number; tick: number; canReadLogs: b
           <ProgressBar value={job.progress.total ? (job.progress.done / job.progress.total) * 100 : 0} height={4} />
           {job.steps.map((step: any) => (
             <div key={step.number} className="flex align-center gap-2" style={{ fontSize: '0.8rem', flexWrap: 'wrap' }}>
+              <StatusIcon status={step.status} conclusion={step.conclusion} size={14} />
               <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{step.number}. {step.name}</span>
               <span style={{ color: 'var(--text-muted)' }}>{formatDuration(step.durationSec)}</span>
-              <StateBadge status={step.status} conclusion={step.conclusion} />
               {canReadLogs && job.status === 'completed' && step.startedAt && step.conclusion !== 'skipped' && (
                 <button className="btn btn-ghost btn-sm" onClick={() => onLog({ jobId: job.id, step: step.number, title: `${job.name} · ${step.name}` })}>Log</button>
               )}
@@ -79,61 +79,59 @@ export const GithubRuns: React.FC<{ projectId: string; repo: any; tick: number; 
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="card gh-toolbar">
-        <FilterPanel count={Object.values(filters).filter(Boolean).length}>
-          <FilterSelect label="Trạng thái" value={filters.status} onChange={(v) => set('status', v)} options={[
-            { value: 'success', label: 'Thành công' }, { value: 'failure', label: 'Lỗi' }, { value: 'in_progress', label: 'Đang chạy' },
-            { value: 'queued', label: 'Đang chờ' }, { value: 'cancelled', label: 'Đã huỷ' }, { value: 'skipped', label: 'Bỏ qua' },
-            { value: 'action_required', label: 'Chờ thao tác' }
-          ]} />
-          <FilterSelect label="Workflow" value={filters.workflow} onChange={(v) => set('workflow', v)}
-            options={workflows.map((w) => ({ value: String(w.id), label: w.name }))} />
-          <FilterSelect label="Nhánh" value={filters.branch} onChange={(v) => set('branch', v)} options={branches.map((b) => ({ value: b, label: b }))} />
-          <FilterSelect label="Sự kiện" value={filters.event} onChange={(v) => set('event', v)} options={[
-            { value: 'push', label: 'Push' }, { value: 'pull_request', label: 'Pull request' },
-            { value: 'workflow_dispatch', label: 'Chạy tay' }, { value: 'schedule', label: 'Theo lịch' }
-          ]} />
-          <FilterSelect label="Người chạy" value={filters.actor} onChange={(v) => set('actor', v)}
-            options={actors.map((a) => ({ value: a.login, label: a.name ? `${a.name} (@${a.login})` : a.login }))} />
-        </FilterPanel>
-        <PeopleChips people={actors} value={filters.actor} onChange={(v) => set('actor', v)} />
-      </div>
-
-      {!data ? <Loading error={error} /> : (
-        <>
-          {error && <div className="alert-banner alert-banner-danger">{error}</div>}
-          <div className="gh-summary">
-            <span>{stale && !error ? 'Đang lọc...' : `${data.items.length} lượt chạy trong trang`}</span>
-            {filtered && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setFilters(EMPTY); setPage(1); }}><X size={14} /> Xoá bộ lọc</button>}
+      {filtered && <button type="button" className="gh-clear" onClick={() => { setFilters(EMPTY); setPage(1); }}><X size={14} /> Xoá bộ lọc</button>}
+      <div className="gh-box">
+        <div className="gh-box-head">
+          <b>Lượt chạy</b>
+          <div className="gh-menus">
+            <Menu label="Workflow" value={filters.workflow} onChange={(v) => set('workflow', v)}
+              options={workflows.map((w) => ({ value: String(w.id), label: w.name }))} />
+            <Menu label="Sự kiện" value={filters.event} onChange={(v) => set('event', v)} options={[
+              { value: 'push', label: 'Push' }, { value: 'pull_request', label: 'Pull request' },
+              { value: 'workflow_dispatch', label: 'Chạy tay' }, { value: 'schedule', label: 'Theo lịch' }
+            ]} />
+            <Menu label="Trạng thái" value={filters.status} onChange={(v) => set('status', v)} options={[
+              { value: 'success', label: 'Thành công' }, { value: 'failure', label: 'Lỗi' }, { value: 'in_progress', label: 'Đang chạy' },
+              { value: 'queued', label: 'Đang chờ' }, { value: 'cancelled', label: 'Đã huỷ' }, { value: 'skipped', label: 'Bỏ qua' },
+              { value: 'action_required', label: 'Chờ thao tác' }
+            ]} />
+            <Menu label="Nhánh" value={filters.branch} onChange={(v) => set('branch', v)} options={branches.map((b) => ({ value: b, label: b }))} />
+            <Menu label="Người chạy" value={filters.actor} onChange={(v) => set('actor', v)} options={personOptions(actors)} />
           </div>
-          <div className={`card gh-list ${stale ? 'stale' : ''}`}>
+        </div>
+
+        {error && <div className="alert-banner alert-banner-danger">{error}</div>}
+        {!data ? (!error && <Loading error="" />) : (
+          <div className={`gh-rows ${stale && !error ? 'stale' : ''}`}>
             {data.items.length === 0 && <div className="gh-none">Không có lượt chạy nào khớp bộ lọc.</div>}
             {data.items.map((run: any) => (
-              <div key={run.id} className="gh-item">
-                <Avatar name={run.actorName || run.actor} src={run.avatarUrl} size={36} title={`@${run.actor}`} />
-                <div className="gh-item-main">
-                  <a className="gh-title" href={run.url} target="_blank" rel="noreferrer">{run.title} <ExternalLink size={12} /></a>
+              <div key={run.id} className="gh-row">
+                <StatusIcon status={run.status} conclusion={run.conclusion} size={18} />
+                <div className="gh-row-main">
+                  <div className="gh-row-title">
+                    <button type="button" className="gh-title" aria-expanded={open === run.id} onClick={() => setOpen(open === run.id ? null : run.id)}>
+                      {run.title}
+                    </button>
+                    <span className="gh-label">{run.branch}</span>
+                  </div>
                   <div className="gh-meta">
-                    <b>{run.actorName || run.actor}</b>
                     <span>{run.name}</span>
-                    <span className="gh-branch">{run.branch}</span>
+                    <button type="button" className="gh-author" title={`Lọc lượt chạy của @${run.actor}`} onClick={() => set('actor', run.actor || '')}>
+                      <Avatar name={run.actorName || run.actor} src={run.avatarUrl} size={18} />
+                      {run.actorName || run.actor}
+                    </button>
                     <span title={formatTime(run.startedAt)}>{formatAgo(run.startedAt)}</span>
                     <span>{formatDuration(run.durationSec)}</span>
                   </div>
                 </div>
-                <div className="gh-envs">
-                  <StateBadge status={run.status} conclusion={run.conclusion} />
-                  <button type="button" className="btn btn-ghost btn-sm" aria-expanded={open === run.id} onClick={() => setOpen(open === run.id ? null : run.id)}>
-                    {open === run.id ? <ChevronDown size={14} /> : <ChevronRight size={14} />} Job
-                  </button>
-                </div>
+                <a className="icon-btn" href={run.url} target="_blank" rel="noreferrer" title="Mở trên GitHub"><ExternalLink size={15} /></a>
                 {open === run.id && <Jobs base={base} runId={run.id} tick={tick} canReadLogs={canReadLogs} onLog={setLog} />}
               </div>
             ))}
           </div>
-          <Pager page={page} hasMore={data.hasMore} onPage={(p) => { setPage(p); setOpen(null); }} />
-        </>
-      )}
+        )}
+      </div>
+      {data && <Pager page={page} hasMore={data.hasMore} onPage={(p) => { setPage(p); setOpen(null); }} />}
       {log && <LogModal base={base} target={log} onClose={() => setLog(null)} />}
     </div>
   );

@@ -64,3 +64,15 @@ export const formatDuration = (seconds: number | null | undefined) => {
 
 export const formatTime = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+
+export interface Person { login: string; name: string | null; avatarUrl: string | null }
+
+export interface MenuOption {
+  value: string;
+  label: string;
+  hint?: string;
+  person?: Person;
+}
+
+export const personOptions = (people: Person[]): MenuOption[] =>
+  people.map((p) => ({ value: p.login, label: p.name || p.login, hint: p.name ? `@${p.login}` : undefined, person: p }));

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { GitBranch } from 'lucide-react';
+import { ExternalLink, GitBranch } from 'lucide-react';
 import { hasRole, useAuth } from '../../context/AuthContext';
 import { roleAtLeast, type ProjectTabProps } from './shared';
 import { Loading } from './github/common';
@@ -52,6 +52,9 @@ export const ProjectGithub: React.FC<ProjectTabProps & { githubTick: number }> =
           </select>
         )}
       </div>
+      <a className="gh-repo" href={repo.htmlUrl} target="_blank" rel="noreferrer">
+        <GitBranch size={14} /> {repo.fullName} <ExternalLink size={12} />
+      </a>
       {/* key: filters and paging start over when the repo changes */}
       {view === 'pulls' && <GithubPulls key={repo.id} projectId={project.id} repo={repo} tick={tick} />}
       {view === 'runs' && <GithubRuns key={repo.id} projectId={project.id} repo={repo} tick={tick} canReadLogs={roleAtLeast(project.myRole, 'MEMBER')} />}

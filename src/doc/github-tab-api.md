@@ -64,14 +64,16 @@ Người ngoài dự án: **404** (quy tắc chung của dự án nhóm: không 
 | `sort` | `updated` (mặc định), `created` |
 | `page` | 20 PR mỗi trang |
 
-BE lọc trên tối đa 300 PR mới nhất. `ci` và `module` phải gọi GitHub cho từng PR nên chỉ xét 100 PR.
+BE lọc trên tối đa 300 PR đang mở và 300 PR đã đóng mới nhất. `ci` và `module` phải gọi GitHub cho từng PR nên chỉ xét 100 PR.
 `limited: true` khi còn PR cũ hơn chưa được xét.
+`counts`: số PR theo trạng thái với các bộ lọc khác đang áp; `null` khi lọc `ci` / `module`.
 
 ```json
 {
   "page": 1,
   "hasMore": true,
   "total": 42,
+  "counts": { "all": 42, "open": 5, "draft": 1, "merged": 30, "closed": 7 },
   "limited": false,
   "facets": { "authors": [{ "login": "a", "name": "A", "avatarUrl": "…" }], "bases": ["dev"], "modules": [] },
   "items": [{
