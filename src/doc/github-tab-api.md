@@ -5,10 +5,12 @@ Giai đoạn 1 (chỉ đọc). Bổ sung cho `team-projects-api.md`: cùng tiề
 
 ## 1. Quyết định thiết kế
 
-- BE gọi **GitHub REST API** (`https://api.github.com`, cố định) bằng **fine-grained PAT chỉ đọc**, mỗi repo một token.
-  Quyền cần: Metadata, Contents, Pull requests, Actions, Checks, Commit statuses — tất cả **Read-only**.
-- Token và secret webhook mã hoá AES-256-GCM (`SecretCipherService`). API không bao giờ trả token; chỉ trả 4 ký tự cuối.
-  Secret webhook chỉ trả **một lần** khi tạo / đổi.
+- BE gọi **GitHub REST API** (`https://api.github.com`, cố định) bằng một **fine-grained PAT chỉ đọc** ở biến `GITHUB_TOKEN`.
+  Quyền cần: Metadata, Contents, Pull requests, Actions, Commit statuses — tất cả **Read-only**.
+  Token không đọc được check-runs thì CI lấy từ lượt chạy GitHub Actions.
+- Token và `GITHUB_WEBHOOK_SECRET` **chỉ nằm trong `.env` của BE**: không lưu DB, không nhập qua giao diện, API không trả ra.
+- Vì token dùng chung cho cả server, chỉ **ADMIN hệ thống** được gắn / sửa / gỡ repo (nếu không, chủ một dự án bất kỳ
+  có thể đọc mọi repo mà token thấy).
 - Không lưu PR / run vào DB. Cache trong RAM (30 giây) kèm `ETag` (GitHub trả 304 không tính vào rate limit).
 - Realtime: webhook GitHub ⇒ `TeamEvent` ⇒ SSE sẵn có. Không cấu hình webhook thì FE tự tải lại mỗi 60 giây.
 
@@ -16,8 +18,8 @@ Giai đoạn 1 (chỉ đọc). Bổ sung cho `team-projects-api.md`: cùng tiề
 
 `TeamGithubRepo` (một dự án nhiều repo):
 `id, projectId, sourceId?, owner, repo, devBranch='dev', stagingBranch='staging', mainBranch='main',`
-`tokenEnc, tokenLast4, webhookSecretEnc, lastCheckedAt?, lastError?, createdById, createdAt, updatedAt`;
-unique `(projectId, owner, repo)`. Gỡ repo = xoá hẳn (token không còn trong DB).
+`lastCheckedAt?, lastError?, createdById, createdAt, updatedAt`;
+unique `(projectId, owner, repo)`. Gỡ repo = xoá hẳn.
 
 `TeamGithubDelivery`: `id` (= `X-GitHub-Delivery`), `repoId`, `createdAt` — chống phát lại, giữ 7 ngày.
 
@@ -29,7 +31,7 @@ Migration: `20261222000000_add_team_github_repos`, `20261222000100_add_team_gith
 |---|---|---|---|---|---|
 | Xem repo, PR, run, job, step | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Xem log | – | ✓ | ✓ | ✓ | ✓ |
-| Gắn / sửa / gỡ repo, đổi secret, kiểm tra kết nối | – | – | – | ✓ | ✓ |
+| Gắn / sửa / gỡ repo, kiểm tra kết nối | – | – | – | – | ✓ |
 
 Người ngoài dự án: **404** (quy tắc chung của dự án nhóm: không lộ dự án tồn tại). Thành viên thiếu quyền: **403**.
 
@@ -40,13 +42,12 @@ Người ngoài dự án: **404** (quy tắc chung của dự án nhóm: không 
 | Method | Đường dẫn (sau `api/team-projects/:id/github`) | Ghi chú |
 |---|---|---|
 | GET | `/repos` | danh sách |
-| POST | `/repos` | `{ owner, repo, token, sourceId?, devBranch?, stagingBranch?, mainBranch? }` → `{ repo, webhookSecret }`. BE thử kết nối trước khi lưu |
-| PATCH | `/repos/:repoId` | `{ token?, sourceId?, devBranch?, stagingBranch?, mainBranch? }` |
+| POST | `/repos` | `{ owner, repo, sourceId?, devBranch?, stagingBranch?, mainBranch? }`. BE thử kết nối trước khi lưu |
+| PATCH | `/repos/:repoId` | `{ sourceId?, devBranch?, stagingBranch?, mainBranch? }` |
 | POST | `/repos/:repoId/check` | `{ ok, error, missingBranches[] }` |
-| POST | `/repos/:repoId/webhook-secret` | `{ webhookSecret }` |
 | DELETE | `/repos/:repoId` | |
 
-`repo` = `{ id, owner, repo, fullName, htmlUrl, sourceId, devBranch, stagingBranch, mainBranch, tokenLast4, webhookPath, lastCheckedAt, lastError }`.
+`repo` = `{ id, owner, repo, fullName, htmlUrl, sourceId, devBranch, stagingBranch, mainBranch, webhookPath, lastCheckedAt, lastError }`.
 
 ### 4.2 PR — `GET /repos/:repoId/pulls?state=open|closed|all&author=&page=`
 
@@ -92,7 +93,8 @@ khoảng thời gian của step (độ chính xác tới giây nên có thể l�
 
 ## 5. Webhook GitHub → VDEV
 
-`POST /api/github/webhooks/:repoId` — không JWT; xác thực `X-Hub-Signature-256` bằng secret của repo.
+`POST /api/github/webhooks/:repoId` — không JWT; xác thực `X-Hub-Signature-256` bằng `GITHUB_WEBHOOK_SECRET`
+(chưa đặt biến này thì mọi request bị từ chối).
 Content type `application/json`, body tối đa 1 MB. Sự kiện chọn ở GitHub: Pull requests, Workflow runs, Check runs, Pushes.
 
 | Kết quả | Mã |
@@ -109,7 +111,7 @@ Webhook **ra ngoài** của dự án chỉ nhận `github.*` khi đăng ký đí
 
 | Tình huống | Mã |
 |---|---|
-| Token sai / hết hạn / thiếu quyền, repo không thấy | 400, message tiếng Việt |
+| Chưa đặt `GITHUB_TOKEN`, token sai / hết hạn / thiếu quyền, repo không thấy | 400, message tiếng Việt |
 | GitHub rate limit | 429, message kèm giờ thử lại |
 | GitHub lỗi / không phản hồi (timeout 15 giây) | 502 |
 

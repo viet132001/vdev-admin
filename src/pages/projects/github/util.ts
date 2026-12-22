@@ -1,0 +1,47 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api, getErrorMessage } from '../../../services/api';
+
+// GitHub tab (contract: src/doc/github-tab-api.md)
+
+// Without a webhook there are no live events, so the tab also reloads on its own
+const RELOAD_MS = 60_000;
+
+export const githubBase = (projectId: string) => `/api/team-projects/${projectId}/github`;
+
+/** Loads `url` and again whenever `tick` changes. Errors show inline, not as alerts, since reloads are automatic. */
+export function useGithub<T>(url: string | null, tick: number) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState('');
+  const current = useRef(url);
+  current.current = url;
+
+  const load = useCallback(async () => {
+    if (!url) return;
+    try {
+      const next = await api.get(url, { noCache: true });
+      // The user may have switched repo or page while this was in flight
+      if (current.current !== url) return;
+      setData(next);
+      setError('');
+    } catch (err) {
+      if (current.current === url) setError(getErrorMessage(err, 'Không tải được dữ liệu GitHub'));
+    }
+  }, [url]);
+
+  useEffect(() => { setData(null); setError(''); }, [url]);
+  useEffect(() => { load(); }, [load, tick]);
+  useEffect(() => {
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') load(); }, RELOAD_MS);
+    return () => window.clearInterval(timer);
+  }, [load]);
+
+  return { data, error, reload: load };
+}
+
+export const formatDuration = (seconds: number | null | undefined) => {
+  if (seconds === null || seconds === undefined) return '';
+  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+};
+
+export const formatTime = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';

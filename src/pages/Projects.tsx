@@ -8,6 +8,7 @@ import { formatDate } from './tasks/shared';
 import { ProgressBar, roleAtLeast, roleLabel } from './projects/shared';
 import { ProjectOverview } from './projects/ProjectOverview';
 import { ProjectTasks } from './projects/ProjectTasks';
+import { ProjectGithub } from './projects/ProjectGithub';
 import { ProjectPlan } from './projects/ProjectPlan';
 import { TeamDocs } from './projects/TeamDocs';
 import { ProjectMembers } from './projects/ProjectMembers';
@@ -20,6 +21,7 @@ import { McpConnectModal } from './projects/McpConnectModal';
 const TABS = [
   { value: 'overview', label: 'Tổng quan' },
   { value: 'tasks', label: 'Công việc' },
+  { value: 'github', label: 'GitHub' },
   { value: 'plan', label: 'Kế hoạch' },
   { value: 'docs', label: 'Tài liệu' },
   { value: 'members', label: 'Thành viên' },
@@ -250,7 +252,10 @@ export const Projects: React.FC = () => {
 
   // Changes made elsewhere (Claude over MCP, other members, integrations) arrive over SSE, or by polling until the BE has it
   const [liveTick, setLiveTick] = useState(0);
+  // GitHub events concern only the GitHub tab: don't refetch tasks for every CI update
+  const [githubTick, setGithubTick] = useState(0);
   const liveMode = useProjectLive(project?.id, (event) => {
+    if (event.type.startsWith('github.')) { setGithubTick((t) => t + 1); return; }
     setVersion((v) => v + 1);
     // Reload the open task panel only when the event is about that task (or we can't tell)
     if (!event.taskKey || event.taskKey === taskRef) setLiveTick((t) => t + 1);
@@ -304,6 +309,7 @@ export const Projects: React.FC = () => {
 
       {tab === 'overview' && <ProjectOverview {...ctx} />}
       {tab === 'tasks' && <ProjectTasks {...ctx} />}
+      {tab === 'github' && <ProjectGithub {...ctx} githubTick={githubTick} />}
       {tab === 'plan' && <ProjectPlan {...ctx} />}
       {tab === 'docs' && <TeamDocs {...ctx} />}
       {tab === 'members' && <ProjectMembers {...ctx} />}
