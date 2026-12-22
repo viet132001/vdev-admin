@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ExternalLink, X } from 'lucide-react';
 import { Avatar, ProgressBar } from '../shared';
 import { Loading, Menu, Pager, StatusIcon } from './common';
-import { formatAgo, formatDuration, formatTime, githubBase, personOptions, toQuery, useGithub, type Person } from './util';
+import { formatAgo, formatDuration, formatTime, githubBase, personOptionsWith, toQuery, useGithub, type Members, type Person } from './util';
 
 interface LogTarget { jobId: number; step?: number; title: string }
 
@@ -64,7 +64,7 @@ const Jobs: React.FC<{ base: string; runId: number; tick: number; canReadLogs: b
 
 const EMPTY = { branch: '', status: '', workflow: '', actor: '', event: '' };
 
-export const GithubRuns: React.FC<{ projectId: string; repo: any; tick: number; canReadLogs: boolean }> = ({ projectId, repo, tick, canReadLogs }) => {
+export const GithubRuns: React.FC<{ projectId: string; repo: any; tick: number; members: Members; myLogin: string; canReadLogs: boolean }> = ({ projectId, repo, tick, members, myLogin, canReadLogs }) => {
   const [filters, setFilters] = useState(EMPTY);
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<number | null>(null);
@@ -76,6 +76,7 @@ export const GithubRuns: React.FC<{ projectId: string; repo: any; tick: number; 
   const workflows: { id: number; name: string }[] = data?.facets?.workflows || [];
   const branches = Array.from(new Set<string>([repo.devBranch, repo.stagingBranch, repo.mainBranch]));
   const filtered = Object.values(filters).some(Boolean);
+  const mine = actors.find((a) => a.login.toLowerCase() === myLogin)?.login || myLogin;
 
   return (
     <div className="flex flex-col gap-3">
@@ -96,7 +97,11 @@ export const GithubRuns: React.FC<{ projectId: string; repo: any; tick: number; 
               { value: 'action_required', label: 'Chờ thao tác' }
             ]} />
             <Menu label="Nhánh" value={filters.branch} onChange={(v) => set('branch', v)} options={branches.map((b) => ({ value: b, label: b }))} />
-            <Menu label="Người chạy" value={filters.actor} onChange={(v) => set('actor', v)} options={personOptions(actors)} />
+            {myLogin && (
+              <button type="button" className={`gh-mine ${filters.actor === mine ? 'active' : ''}`} aria-pressed={filters.actor === mine}
+                onClick={() => set('actor', filters.actor === mine ? '' : mine)}>Của tôi</button>
+            )}
+            <Menu label="Người chạy" value={filters.actor} onChange={(v) => set('actor', v)} options={personOptionsWith(actors, members)} />
           </div>
         </div>
 
@@ -117,8 +122,8 @@ export const GithubRuns: React.FC<{ projectId: string; repo: any; tick: number; 
                   <div className="gh-meta">
                     <span>{run.name}</span>
                     <button type="button" className="gh-author" title={`Lọc lượt chạy của @${run.actor}`} onClick={() => set('actor', run.actor || '')}>
-                      <Avatar name={run.actorName || run.actor} src={run.avatarUrl} size={18} />
-                      {run.actorName || run.actor}
+                      <Avatar name={members.get(run.actor?.toLowerCase())?.fullName || run.actorName || run.actor} src={run.avatarUrl} size={18} />
+                      {members.get(run.actor?.toLowerCase())?.fullName || run.actorName || run.actor}
                     </button>
                     <span title={formatTime(run.startedAt)}>{formatAgo(run.startedAt)}</span>
                     <span>{formatDuration(run.durationSec)}</span>

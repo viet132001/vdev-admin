@@ -8,11 +8,15 @@ const RELOAD_MS = 60_000;
 
 export const githubBase = (projectId: string) => `/api/team-projects/${projectId}/github`;
 
+// Last answer per URL, so switching views shows data at once while it reloads.
+// Keyed by token too: another account in the same tab must not see it.
+const cache = new Map<string, unknown>();
+const cacheKey = (url: string) => `${localStorage.getItem('vdev_token')}:${url}`;
+
 /** Loads `url` and again whenever `tick` changes. Errors show inline, not as alerts, since reloads are automatic. */
 export function useGithub<T>(url: string | null, tick: number) {
-  const [data, setData] = useState<T | null>(null);
+  const [result, setResult] = useState<{ url: string; data: T } | null>(null);
   const [error, setError] = useState('');
-  const [loaded, setLoaded] = useState<string | null>(null);
   const current = useRef(url);
   current.current = url;
 
@@ -22,8 +26,9 @@ export function useGithub<T>(url: string | null, tick: number) {
       const next = await api.get(url, { noCache: true });
       // The user may have switched repo or page while this was in flight
       if (current.current !== url) return;
-      setData(next);
-      setLoaded(url);
+      if (cache.size >= 50) cache.delete(cache.keys().next().value as string);
+      cache.set(cacheKey(url), next);
+      setResult({ url, data: next });
       setError('');
     } catch (err) {
       if (current.current === url) setError(getErrorMessage(err, 'Không tải được dữ liệu GitHub'));
@@ -37,8 +42,18 @@ export function useGithub<T>(url: string | null, tick: number) {
     return () => window.clearInterval(timer);
   }, [load]);
 
-  return { data, error, reload: load, stale: loaded !== url };
+  const fresh = result?.url === url ? result.data : undefined;
+  const cached = url ? cache.get(cacheKey(url)) as T | undefined : undefined;
+  // Until the new URL answers, keep the old rows on screen (dimmed through `stale`)
+  const data = fresh ?? cached ?? result?.data ?? null;
+  return { data, error, reload: load, stale: fresh === undefined && cached === undefined };
 }
+
+/** Project members by lower-cased GitHub login */
+export type Members = Map<string | undefined, { userId: string; fullName: string; githubLogin: string }>;
+
+export const personOptionsWith = (people: Person[], members: Members) =>
+  personOptions(people.map((p) => ({ ...p, name: members.get(p.login.toLowerCase())?.fullName || p.name })));
 
 /** Query string from the filters that are set */
 export const toQuery = (values: Record<string, string | number>) => {

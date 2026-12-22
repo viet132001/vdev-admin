@@ -4,7 +4,7 @@ import { api, getErrorMessage } from '../../../services/api';
 import { ConfirmDialog, type ConfirmState } from '../../tasks/shared';
 import { Avatar } from '../shared';
 import { Loading, Menu, Pager, StatusIcon } from './common';
-import { formatAgo, formatTime, githubBase, personOptions, toQuery, useGithub, type Person } from './util';
+import { formatAgo, formatTime, githubBase, personOptionsWith, toQuery, useGithub, type Members, type Person } from './util';
 
 const STATES = [
   { value: '', key: 'all', label: 'Tất cả' },
@@ -52,10 +52,12 @@ export const GithubPulls: React.FC<{
   projectId: string;
   repo: any;
   tick: number;
+  members: Members;
+  myLogin: string;
   pending: any[];
   canRequest: boolean;
   onChanged: () => void;
-}> = ({ projectId, repo, tick, pending, canRequest, onChanged }) => {
+}> = ({ projectId, repo, tick, members, myLogin, pending, canRequest, onChanged }) => {
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const requestDeploy = (p: any, target: 'staging' | 'main', branch: string) =>
     setConfirm({
@@ -100,6 +102,8 @@ export const GithubPulls: React.FC<{
   // Keep the chosen module selectable even when the current results have none
   const modules: string[] = Array.from(new Set<string>([...(data?.facets?.modules || []), filters.module].filter(Boolean)));
   const filtered = Object.values(filters).some(Boolean) || !!search;
+  // The backend compares logins exactly, so use GitHub's own capitalisation when we know it
+  const mine = authors.find((a) => a.login.toLowerCase() === myLogin)?.login || myLogin;
   const clear = () => { setFilters(EMPTY); setSearch(''); setPage(1); };
 
   return (
@@ -122,7 +126,11 @@ export const GithubPulls: React.FC<{
             ))}
           </div>
           <div className="gh-menus">
-            <Menu label="Người đăng" value={filters.author} onChange={(v) => set('author', v)} options={personOptions(authors)} />
+            {myLogin && (
+              <button type="button" className={`gh-mine ${filters.author === mine ? 'active' : ''}`} aria-pressed={filters.author === mine}
+                onClick={() => set('author', filters.author === mine ? '' : mine)}>Của tôi</button>
+            )}
+            <Menu label="Người đăng" value={filters.author} onChange={(v) => set('author', v)} options={personOptionsWith(authors, members)} />
             <Menu label="Môi trường" value={filters.env} onChange={(v) => set('env', v)} options={envOptions} />
             <Menu label="CI" value={filters.ci} onChange={(v) => set('ci', v)} options={[
               { value: 'success', label: 'CI thành công' }, { value: 'failure', label: 'CI lỗi' },
@@ -144,6 +152,7 @@ export const GithubPulls: React.FC<{
           <div className={`gh-rows ${stale && !error ? 'stale' : ''}`}>
             {data.items.length === 0 && <div className="gh-none">Không có pull request nào khớp bộ lọc.</div>}
             {data.items.map((p: any) => {
+              const author = members.get(p.author?.toLowerCase())?.fullName || p.authorName || p.author;
               const when = p.state === 'merged' ? ['merge', p.mergedAt] : ['cập nhật', p.updatedAt];
               return (
                 <div key={p.number} className="gh-row">
@@ -159,8 +168,8 @@ export const GithubPulls: React.FC<{
                     <div className="gh-meta">
                       <span>#{p.number}</span>
                       <button type="button" className="gh-author" title={`Lọc PR của @${p.author}`} onClick={() => set('author', p.author || '')}>
-                        <Avatar name={p.authorName || p.author} src={p.avatarUrl} size={18} />
-                        {p.authorName || p.author || 'Không rõ'}
+                        <Avatar name={author} src={p.avatarUrl} size={18} />
+                        {author || 'Không rõ'}
                       </button>
                       <span title={formatTime(when[1])}>{when[0]} {formatAgo(when[1])}</span>
                       <span className="gh-branch">{p.head} → {p.base}</span>

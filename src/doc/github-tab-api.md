@@ -124,6 +124,25 @@ Chỉ ghi nhận yêu cầu và kết quả. VDEV **không** tự chạy pipelin
 Mỗi PR chỉ có một yêu cầu đang chờ cho mỗi đích (409). Sự kiện `github.deploy`.
 Migration `20261222000200_add_team_github_deploys` (thêm `TeamMember.isDevops`, bảng `TeamGithubDeploy`).
 
+### 4.5 Tài khoản GitHub của thành viên
+
+| Method | Đường dẫn | Ai | Ghi chú |
+|---|---|---|---|
+| GET | `/accounts` | VIEWER+ | `{ items: [{ userId, fullName, avatarFileId, githubLogin }], canEditAll }` |
+| PATCH | `/accounts/:userId` | bản thân; MANAGER+, ADMIN sửa người khác | `{ login }`, `null` để gỡ; lưu chữ thường, trùng trong dự án trả 409 |
+
+Chỉ tự khai, không xác thực với GitHub. Migration `20261222000300_add_team_member_github_login`.
+
+### 4.6 Phiên bản các nhánh
+
+`GET /repos/:repoId/branches?page=&q=` (VIEWER+), 20 nhánh mỗi trang, `main` / `staging` / `dev` đứng đầu.
+Mỗi nhánh: `name, isEnv, protected, sha, tags[], message, url, author, authorName, avatarUrl, updatedAt, ahead, behind, pull`.
+`ahead` / `behind` so với nhánh main (`null` cho chính main). Chỉ xét tối đa 300 nhánh (`limited`).
+
+### 4.7 Cache
+
+BE giữ kết quả GitHub 30 giây; từ 30 giây đến 5 phút trả ngay bản cũ và làm mới ở nền. Webhook xoá cache của repo.
+
 ## 5. Webhook GitHub → VDEV
 
 `POST /api/github/webhooks/:repoId` — không JWT; xác thực `X-Hub-Signature-256` bằng `GITHUB_WEBHOOK_SECRET`

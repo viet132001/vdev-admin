@@ -1899,6 +1899,13 @@ button.gh-label:hover { color: var(--text-main); border-color: var(--text-muted)
 .gh-count { font-size: 0.7rem; padding: 0 8px; border-radius: 999px; background: var(--bg-hover); }
 .gh-deploy-branch { font-family: var(--font-mono, monospace); font-size: 0.85rem; font-weight: 700; overflow-wrap: anywhere; }
 .gh-hint { margin: 0; font-size: 0.75rem; color: var(--text-muted); }
+.gh-mine { border: 1px solid var(--border-color); border-radius: 999px; background: none; color: var(--text-muted); font: inherit; font-size: 0.75rem; padding: 2px 10px; cursor: pointer; }
+.gh-mine.active { color: var(--text-main); background: var(--bg-hover); font-weight: 600; }
+.gh-account { align-items: center; flex-wrap: wrap; }
+.gh-account .form-input { width: 200px; max-width: 100%; }
+.gh-diff { display: inline-flex; gap: 8px; align-self: center; font-size: 0.75rem; color: var(--text-muted); white-space: nowrap; }
+.gh-diff .ahead { color: var(--success); font-weight: 600; }
+.gh-diff .behind { color: var(--warning); font-weight: 600; }
 @media (max-width: 640px) {
   .gh-columns { grid-template-columns: 1fr; }
   .gh-menu { position: static; }
