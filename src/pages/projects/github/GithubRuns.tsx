@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronRight, ExternalLink, X } from 'lucide-react';
-import { ProgressBar } from '../shared';
-import { Loading, Pager, StateBadge } from './common';
-import { formatDuration, formatTime, githubBase, useGithub } from './util';
+import { Avatar, ProgressBar } from '../shared';
+import { FilterPanel, FilterSelect, Loading, Pager, PeopleChips, StateBadge, type Person } from './common';
+import { formatAgo, formatDuration, formatTime, githubBase, toQuery, useGithub } from './util';
 
 interface LogTarget { jobId: number; step?: number; title: string }
 
@@ -62,40 +62,71 @@ const Jobs: React.FC<{ base: string; runId: number; tick: number; canReadLogs: b
   );
 };
 
+const EMPTY = { branch: '', status: '', workflow: '', actor: '', event: '' };
+
 export const GithubRuns: React.FC<{ projectId: string; repo: any; tick: number; canReadLogs: boolean }> = ({ projectId, repo, tick, canReadLogs }) => {
-  const [branch, setBranch] = useState('');
+  const [filters, setFilters] = useState(EMPTY);
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<number | null>(null);
   const [log, setLog] = useState<LogTarget | null>(null);
   const base = `${githubBase(projectId)}/repos/${repo.id}`;
-  const { data, error } = useGithub<any>(`${base}/runs?page=${page}${branch ? `&branch=${encodeURIComponent(branch)}` : ''}`, tick);
+  const { data, error, stale } = useGithub<any>(`${base}/runs?${toQuery({ ...filters, page })}`, tick);
+  const set = (key: keyof typeof EMPTY, value: string) => { setFilters((f) => ({ ...f, [key]: value })); setPage(1); setOpen(null); };
+  const actors: Person[] = data?.facets?.actors || [];
+  const workflows: { id: number; name: string }[] = data?.facets?.workflows || [];
+  const branches = Array.from(new Set<string>([repo.devBranch, repo.stagingBranch, repo.mainBranch]));
+  const filtered = Object.values(filters).some(Boolean);
 
   return (
     <div className="flex flex-col gap-3">
-      <select className="form-input" style={{ width: 'auto', alignSelf: 'flex-start' }} value={branch} aria-label="Nhánh"
-        onChange={(e) => { setBranch(e.target.value); setPage(1); setOpen(null); }}>
-        <option value="">Mọi nhánh</option>
-        {[repo.devBranch, repo.stagingBranch, repo.mainBranch].map((b: string) => <option key={b} value={b}>{b}</option>)}
-      </select>
+      <div className="card gh-toolbar">
+        <FilterPanel count={Object.values(filters).filter(Boolean).length}>
+          <FilterSelect label="Trạng thái" value={filters.status} onChange={(v) => set('status', v)} options={[
+            { value: 'success', label: 'Thành công' }, { value: 'failure', label: 'Lỗi' }, { value: 'in_progress', label: 'Đang chạy' },
+            { value: 'queued', label: 'Đang chờ' }, { value: 'cancelled', label: 'Đã huỷ' }, { value: 'skipped', label: 'Bỏ qua' },
+            { value: 'action_required', label: 'Chờ thao tác' }
+          ]} />
+          <FilterSelect label="Workflow" value={filters.workflow} onChange={(v) => set('workflow', v)}
+            options={workflows.map((w) => ({ value: String(w.id), label: w.name }))} />
+          <FilterSelect label="Nhánh" value={filters.branch} onChange={(v) => set('branch', v)} options={branches.map((b) => ({ value: b, label: b }))} />
+          <FilterSelect label="Sự kiện" value={filters.event} onChange={(v) => set('event', v)} options={[
+            { value: 'push', label: 'Push' }, { value: 'pull_request', label: 'Pull request' },
+            { value: 'workflow_dispatch', label: 'Chạy tay' }, { value: 'schedule', label: 'Theo lịch' }
+          ]} />
+          <FilterSelect label="Người chạy" value={filters.actor} onChange={(v) => set('actor', v)}
+            options={actors.map((a) => ({ value: a.login, label: a.name ? `${a.name} (@${a.login})` : a.login }))} />
+        </FilterPanel>
+        <PeopleChips people={actors} value={filters.actor} onChange={(v) => set('actor', v)} />
+      </div>
 
       {!data ? <Loading error={error} /> : (
         <>
           {error && <div className="alert-banner alert-banner-danger">{error}</div>}
-          <div className="card">
-            {data.items.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Chưa có lượt chạy nào.</div>}
+          <div className="gh-summary">
+            <span>{stale && !error ? 'Đang lọc...' : `${data.items.length} lượt chạy trong trang`}</span>
+            {filtered && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setFilters(EMPTY); setPage(1); }}><X size={14} /> Xoá bộ lọc</button>}
+          </div>
+          <div className={`card gh-list ${stale ? 'stale' : ''}`}>
+            {data.items.length === 0 && <div className="gh-none">Không có lượt chạy nào khớp bộ lọc.</div>}
             {data.items.map((run: any) => (
-              <div key={run.id} className="pj-row">
-                <button type="button" className="icon-btn" aria-expanded={open === run.id} title="Xem job" onClick={() => setOpen(open === run.id ? null : run.id)}>
-                  {open === run.id ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                </button>
-                <div className="flex flex-col" style={{ flex: '1 1 240px', minWidth: 0 }}>
-                  <b style={{ fontSize: '0.875rem', overflowWrap: 'anywhere' }}>{run.title}</b>
-                  <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem', overflowWrap: 'anywhere' }}>
-                    {run.name} · {run.branch} · {run.actor} · {formatTime(run.startedAt)} {formatDuration(run.durationSec)}
-                  </span>
+              <div key={run.id} className="gh-item">
+                <Avatar name={run.actorName || run.actor} src={run.avatarUrl} size={36} title={`@${run.actor}`} />
+                <div className="gh-item-main">
+                  <a className="gh-title" href={run.url} target="_blank" rel="noreferrer">{run.title} <ExternalLink size={12} /></a>
+                  <div className="gh-meta">
+                    <b>{run.actorName || run.actor}</b>
+                    <span>{run.name}</span>
+                    <span className="gh-branch">{run.branch}</span>
+                    <span title={formatTime(run.startedAt)}>{formatAgo(run.startedAt)}</span>
+                    <span>{formatDuration(run.durationSec)}</span>
+                  </div>
                 </div>
-                <StateBadge status={run.status} conclusion={run.conclusion} />
-                <a className="icon-btn" href={run.url} target="_blank" rel="noreferrer" title="Mở trên GitHub"><ExternalLink size={15} /></a>
+                <div className="gh-envs">
+                  <StateBadge status={run.status} conclusion={run.conclusion} />
+                  <button type="button" className="btn btn-ghost btn-sm" aria-expanded={open === run.id} onClick={() => setOpen(open === run.id ? null : run.id)}>
+                    {open === run.id ? <ChevronDown size={14} /> : <ChevronRight size={14} />} Job
+                  </button>
+                </div>
                 {open === run.id && <Jobs base={base} runId={run.id} tick={tick} canReadLogs={canReadLogs} onLog={setLog} />}
               </div>
             ))}

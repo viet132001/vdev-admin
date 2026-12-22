@@ -7,6 +7,7 @@ Giai đoạn 1 (chỉ đọc). Bổ sung cho `team-projects-api.md`: cùng tiề
 
 - BE gọi **GitHub REST API** (`https://api.github.com`, cố định) bằng một **fine-grained PAT chỉ đọc** ở biến `GITHUB_TOKEN`.
   Quyền cần: Metadata, Contents, Pull requests, Actions, Commit statuses — tất cả **Read-only**.
+  Repo thuộc tài khoản cá nhân: token fine-grained phải do **chủ repo** tạo; người chỉ là collaborator không tạo được.
   Token không đọc được check-runs thì CI lấy từ lượt chạy GitHub Actions.
 - Token và `GITHUB_WEBHOOK_SECRET` **chỉ nằm trong `.env` của BE**: không lưu DB, không nhập qua giao diện, API không trả ra.
 - Vì token dùng chung cho cả server, chỉ **ADMIN hệ thống** được gắn / sửa / gỡ repo (nếu không, chủ một dự án bất kỳ
@@ -49,16 +50,32 @@ Người ngoài dự án: **404** (quy tắc chung của dự án nhóm: không 
 
 `repo` = `{ id, owner, repo, fullName, htmlUrl, sourceId, devBranch, stagingBranch, mainBranch, webhookPath, lastCheckedAt, lastError }`.
 
-### 4.2 PR — `GET /repos/:repoId/pulls?state=open|closed|all&author=&page=`
+### 4.2 PR — `GET /repos/:repoId/pulls`
 
-20 PR mỗi trang, mới cập nhật trước. `author` lọc trong trang hiện tại.
+| Tham số | Giá trị |
+|---|---|
+| `state` | `all` (mặc định), `open`, `draft`, `merged`, `closed` (đóng mà không merge) |
+| `q` | tìm trong tiêu đề, nhánh, login, tên, `#số` |
+| `author`, `base` | login GitHub, nhánh đích |
+| `env` | `in:dev`, `out:dev`, `in:staging`, `out:staging`, `in:main`, `out:main` |
+| `ci` | `success`, `failure`, `pending`, `none` |
+| `module` | tên module |
+| `days` | cập nhật trong N ngày (1–365) |
+| `sort` | `updated` (mặc định), `created` |
+| `page` | 20 PR mỗi trang |
+
+BE lọc trên tối đa 300 PR mới nhất. `ci` và `module` phải gọi GitHub cho từng PR nên chỉ xét 100 PR.
+`limited: true` khi còn PR cũ hơn chưa được xét.
 
 ```json
 {
   "page": 1,
   "hasMore": true,
+  "total": 42,
+  "limited": false,
+  "facets": { "authors": [{ "login": "a", "name": "A", "avatarUrl": "…" }], "bases": ["dev"], "modules": [] },
   "items": [{
-    "number": 12, "title": "…", "url": "…", "author": "login",
+    "number": 12, "title": "…", "url": "…", "author": "login", "authorName": "Tên trên GitHub", "avatarUrl": "…",
     "head": "feat/x", "base": "dev", "state": "open|closed|merged", "draft": false,
     "createdAt": "…", "updatedAt": "…", "mergedAt": null,
     "ci": "success|failure|pending|none|unknown",
@@ -74,17 +91,17 @@ Một PR được coi là đã lên nhánh khi nhánh có commit: đúng SHA mer
 `(cherry picked from commit <sha>)`, hoặc dòng tiêu đề kết thúc bằng `(#<số PR>)` (squash / cherry-pick giữ tiêu đề).
 Hạn chế: revert sau đó không được trừ ra.
 
-`dependsOn`: PR cùng trang, đã vào dev nhưng chưa lên staging, merge trước và đụng cùng module — nên đưa lên cùng.
+`dependsOn`: PR trong kết quả đã xét, đã vào dev nhưng chưa lên staging, merge trước và đụng cùng module — nên đưa lên cùng.
 
 ### 4.3 Actions
 
 | Method | Đường dẫn | Trả về |
 |---|---|---|
-| GET | `/repos/:repoId/runs?branch=&page=` | `{ page, hasMore, items: run[] }` |
+| GET | `/repos/:repoId/runs?branch=&status=&event=&actor=&workflow=&page=` | `{ page, hasMore, items: run[], facets: { workflows[], actors[] } }` |
 | GET | `/repos/:repoId/runs/:runId/jobs` | `job[]` kèm `steps[]` |
 | GET | `/repos/:repoId/jobs/:jobId/logs?step=` | `{ text, truncated }` — MEMBER trở lên |
 
-`run` = `{ id, name, title, branch, event, status, conclusion, actor, url, startedAt, updatedAt, durationSec }`.
+`run` = `{ id, name, title, branch, event, status, conclusion, actor, actorName, avatarUrl, url, startedAt, updatedAt, durationSec }`.
 `job` = `{ id, name, status, conclusion, url, startedAt, completedAt, durationSec, progress: { done, total }, steps[] }`,
 `step` = `{ number, name, status, conclusion, startedAt, completedAt, durationSec }`.
 

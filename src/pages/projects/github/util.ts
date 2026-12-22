@@ -12,6 +12,7 @@ export const githubBase = (projectId: string) => `/api/team-projects/${projectId
 export function useGithub<T>(url: string | null, tick: number) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState('');
+  const [loaded, setLoaded] = useState<string | null>(null);
   const current = useRef(url);
   current.current = url;
 
@@ -22,21 +23,39 @@ export function useGithub<T>(url: string | null, tick: number) {
       // The user may have switched repo or page while this was in flight
       if (current.current !== url) return;
       setData(next);
+      setLoaded(url);
       setError('');
     } catch (err) {
       if (current.current === url) setError(getErrorMessage(err, 'Không tải được dữ liệu GitHub'));
     }
   }, [url]);
 
-  useEffect(() => { setData(null); setError(''); }, [url]);
+  useEffect(() => { setError(''); }, [url]);
   useEffect(() => { load(); }, [load, tick]);
   useEffect(() => {
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') load(); }, RELOAD_MS);
     return () => window.clearInterval(timer);
   }, [load]);
 
-  return { data, error, reload: load };
+  return { data, error, reload: load, stale: loaded !== url };
 }
+
+/** Query string from the filters that are set */
+export const toQuery = (values: Record<string, string | number>) => {
+  const params = new URLSearchParams();
+  Object.entries(values).forEach(([key, value]) => { if (value) params.set(key, String(value)); });
+  return params.toString();
+};
+
+export const formatAgo = (iso: string | null | undefined) => {
+  if (!iso) return '';
+  const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
+  if (minutes < 1) return 'vừa xong';
+  if (minutes < 60) return `${minutes} phút trước`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} giờ trước`;
+  if (minutes < 30 * 24 * 60) return `${Math.floor(minutes / (24 * 60))} ngày trước`;
+  return new Date(iso).toLocaleDateString('vi-VN');
+};
 
 export const formatDuration = (seconds: number | null | undefined) => {
   if (seconds === null || seconds === undefined) return '';
