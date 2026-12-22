@@ -1,0 +1,54 @@
+// Groups log sources by environment and kind of service, from their names alone,
+// so a new server shows up without configuring anything here.
+
+export interface LogSource { env: string; host: string; source: string }
+
+export interface ServiceGroup { label: string; items: LogSource[] }
+
+export interface EnvGroup {
+  env: string;
+  /** Value of the env label when filtering by it returns exactly this group */
+  filter: string;
+  groups: ServiceGroup[];
+}
+
+const KINDS: [string, RegExp][] = [
+  ['CI', /(runner|actions|jenkins|gitlab|\bci\b)/i],
+  ['Web / proxy', /(nginx|traefik|caddy|haproxy|gateway|ingest)/i],
+  ['Middleware', /(postgres|mysql|mongo|redis|rabbit|kafka|minio|elastic|mailcatcher|socket-proxy)/i],
+  ['Giám sát', /(prometheus|grafana|loki|alloy|alertmanager|exporter|blackbox)/i]
+];
+const APP = 'Ứng dụng';
+const KIND_ORDER = [APP, 'Middleware', 'Web / proxy', 'CI', 'Giám sát'];
+const ENV_ORDER = ['prod', 'uat', 'staging', 'dev'];
+
+// Dev containers may share a machine (and its env label) with UAT: the name wins then.
+// A label of its own (e.g. nexq) is a separate system, even if its containers say "staging".
+export const envOf = (s: LogSource) => {
+  if (s.env && !ENV_ORDER.includes(s.env)) return s.env;
+  return s.source.match(/[-_](prod|uat|staging|dev)\b/i)?.[1].toLowerCase() || s.env || 'khác';
+};
+
+export const kindOf = (s: LogSource) => KINDS.find(([, pattern]) => pattern.test(s.source))?.[0] || APP;
+
+export const shortName = (source: string) => source.replace(/^docker\//, '');
+
+const rank = (order: string[], value: string) => {
+  const i = order.indexOf(value);
+  return i < 0 ? order.length : i;
+};
+
+export const groupSources = (sources: LogSource[]): EnvGroup[] => {
+  const envs = [...new Set(sources.map(envOf))]
+    .sort((a, b) => rank(ENV_ORDER, a) - rank(ENV_ORDER, b) || a.localeCompare(b));
+  return envs.map((env) => {
+    const items = sources.filter((s) => envOf(s) === env)
+      .sort((a, b) => a.source.localeCompare(b.source) || a.host.localeCompare(b.host));
+    const label = items[0].env;
+    const exact = !!label && items.every((s) => s.env === label) && sources.every((s) => s.env !== label || envOf(s) === env);
+    const groups = KIND_ORDER
+      .map((kind) => ({ label: kind, items: items.filter((s) => kindOf(s) === kind) }))
+      .filter((g) => g.items.length);
+    return { env, filter: exact ? label : '', groups };
+  });
+};
