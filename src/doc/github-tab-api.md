@@ -110,6 +110,20 @@ Hạn chế: revert sau đó không được trừ ra.
 Log: **che bí mật trước**, rồi giữ tối đa 200 KB cuối (đầu bị cắt có dòng chú thích). `step` = số step; BE cắt theo
 khoảng thời gian của step (độ chính xác tới giây nên có thể lẫn vài dòng ở ranh giới). Log chỉ có khi job đã xong.
 
+### 4.4 Hàng chờ deploy
+
+Chỉ ghi nhận yêu cầu và kết quả. VDEV **không** tự chạy pipeline, không đổi gì trên GitHub hay server.
+
+| Method | Đường dẫn | Ai | Ghi chú |
+|---|---|---|---|
+| GET | `/deploys` | VIEWER+ | `{ pending[], history[], devops[], canRequest, canHandle, canAssignDevops }` |
+| POST | `/repos/:repoId/deploys` | MEMBER+ | `{ prNumber, target: "staging"\|"main" }`; tên nhánh, tiêu đề BE tự lấy từ GitHub |
+| PATCH | `/deploys/:deployId` | devops / người xin | `{ status }`: `DEPLOYED`, `REJECTED` (devops, ADMIN); `CANCELLED` (thêm người xin) |
+| POST | `/devops` | MANAGER+, ADMIN | `{ userIds[] }` thay toàn bộ danh sách devops |
+
+Mỗi PR chỉ có một yêu cầu đang chờ cho mỗi đích (409). Sự kiện `github.deploy`.
+Migration `20261222000200_add_team_github_deploys` (thêm `TeamMember.isDevops`, bảng `TeamGithubDeploy`).
+
 ## 5. Webhook GitHub → VDEV
 
 `POST /api/github/webhooks/:repoId` — không JWT; xác thực `X-Hub-Signature-256` bằng `GITHUB_WEBHOOK_SECRET`
@@ -139,5 +153,5 @@ Không bao giờ dùng 401 cho lỗi token GitHub (FE coi 401 là hết phiên �
 ## 7. Giai đoạn
 
 1. **Chỉ đọc** (GH-01 → GH-06): tài liệu này.
-2. **Chọn PR + 2 người duyệt** (GH-07): sau khi GĐ1 chạy ổn và chốt cách kích hoạt pipeline. Prod không tự deploy.
+2. **Hàng chờ deploy** (GH-07): người làm xin, devops xử lý (mục 4.4). Chưa tự kích hoạt pipeline.
 3. **Monitoring VPS** (GH-08): sau khi có agent trên Prod (GH-09).

@@ -1883,12 +1883,24 @@ button.gh-label:hover { color: var(--text-main); border-color: var(--text-muted)
 .gh-branch { font-family: var(--font-mono, monospace); font-size: 0.7rem; overflow-wrap: anywhere; }
 .gh-warn { color: var(--warning); }
 .gh-pipeline { display: flex; align-items: center; align-self: center; font-size: 0.7rem; }
-.gh-pipeline span { padding: 2px 8px; border: 1px solid var(--border-color); color: var(--text-muted); white-space: nowrap; }
-.gh-pipeline span + span { border-left: none; }
-.gh-pipeline span:first-child { border-radius: 999px 0 0 999px; }
-.gh-pipeline span:last-child { border-radius: 0 999px 999px 0; }
+.gh-pipeline span, .gh-pipeline button { background: none; font-family: inherit; font-size: inherit; line-height: inherit; padding: 2px 8px; border: 1px solid var(--border-color); color: var(--text-muted); white-space: nowrap; }
+.gh-pipeline > * + * { border-left: none !important; }
+.gh-pipeline > :first-child { border-radius: 999px 0 0 999px; }
+.gh-pipeline > :last-child { border-radius: 0 999px 999px 0; }
+.gh-pipeline button { cursor: pointer; border-style: solid; }
+.gh-pipeline button:hover { color: var(--text-main); background: var(--bg-hover); font-weight: 600; }
+.gh-pipeline span.wait { color: var(--warning); background: color-mix(in srgb, var(--warning) 12%, transparent); font-weight: 600; }
 .gh-pipeline span.on { color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); font-weight: 600; }
+.gh-devops { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 0.8rem; color: var(--text-muted); }
+.gh-pick { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 12px; font-size: 0.8rem; }
+.gh-pick label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.gh-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; align-items: start; }
+.gh-box-head b { display: inline-flex; align-items: center; gap: 6px; }
+.gh-count { font-size: 0.7rem; padding: 0 8px; border-radius: 999px; background: var(--bg-hover); }
+.gh-deploy-branch { font-family: var(--font-mono, monospace); font-size: 0.85rem; font-weight: 700; overflow-wrap: anywhere; }
+.gh-hint { margin: 0; font-size: 0.75rem; color: var(--text-muted); }
 @media (max-width: 640px) {
+  .gh-columns { grid-template-columns: 1fr; }
   .gh-menu { position: static; }
   .gh-menu-pop, .gh-menu-pop.right { position: fixed; top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; }
   .gh-row .gh-pipeline { width: 100%; padding-left: 28px; }

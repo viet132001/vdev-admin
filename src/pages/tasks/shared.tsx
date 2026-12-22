@@ -98,6 +98,8 @@ export interface ConfirmState {
   title: string;
   message: React.ReactNode;
   confirmLabel?: string;
+  // For actions that destroy nothing; the default stays the red delete look
+  tone?: 'primary';
   action: () => Promise<void> | void;
 }
 
@@ -109,7 +111,7 @@ export const ConfirmDialog: React.FC<{ state: ConfirmState | null; onClose: () =
     <div className="modal-overlay" style={{ zIndex: 120 }}>
       <div className="modal-content" style={{ maxWidth: '420px' }}>
         <div className="modal-header" style={{ borderBottom: 'none', paddingBottom: 0 }}>
-          <div className="flex align-center gap-2" style={{ color: 'var(--danger)' }}>
+          <div className="flex align-center gap-2" style={{ color: state.tone ? 'var(--text-main)' : 'var(--danger)' }}>
             <AlertCircle size={20} />
             <h3 style={{ margin: 0 }}>{state.title}</h3>
           </div>
@@ -118,7 +120,7 @@ export const ConfirmDialog: React.FC<{ state: ConfirmState | null; onClose: () =
         <div className="modal-footer" style={{ borderTop: 'none', backgroundColor: 'transparent' }}>
           <button className="btn btn-secondary" onClick={onClose} disabled={busy}>Hủy</button>
           <button
-            className="btn btn-danger"
+            className={`btn ${state.tone ? 'btn-primary' : 'btn-danger'}`}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
             disabled={busy}
             onClick={async () => {

@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, Search, X } from 'lucide-react';
+import { api, getErrorMessage } from '../../../services/api';
+import { ConfirmDialog, type ConfirmState } from '../../tasks/shared';
 import { Avatar } from '../shared';
 import { Loading, Menu, Pager, StatusIcon } from './common';
 import { formatAgo, formatTime, githubBase, personOptions, toQuery, useGithub, type Person } from './util';
@@ -22,19 +24,55 @@ const PrIcon: React.FC<{ state: string; draft: boolean }> = ({ state, draft }) =
   return <span className={`gh-status ${tone}`} title={label} role="img" aria-label={label}><Icon size={18} /></span>;
 };
 
-// Where the PR has got to: dev → staging → main. null = older than the history the backend scans
-const Pipeline: React.FC<{ branches: string[]; env: (boolean | null)[] }> = ({ branches, env }) => (
+// Where the PR has got to: dev → staging → main. null = older than the history the backend scans.
+// A step that is not there yet can be clicked to ask devops for it.
+const Pipeline: React.FC<{
+  branches: string[];
+  env: (boolean | null)[];
+  waiting: string[];
+  onRequest?: (target: 'staging' | 'main', branch: string) => void;
+}> = ({ branches, env, waiting, onRequest }) => (
   <div className="gh-pipeline">
-    {branches.map((branch, i) => (
-      <span key={branch + i} className={env[i] ? 'on' : ''}
-        title={env[i] ? `Đã có trên ${branch}` : env[i] === null ? `Không xác định được (${branch})` : `Chưa có trên ${branch}`}>
-        {env[i] === null ? `? ${branch}` : branch}
-      </span>
-    ))}
+    {branches.map((branch, i) => {
+      const target = i === 1 ? 'staging' as const : i === 2 ? 'main' as const : null;
+      const queued = !!target && waiting.includes(target) && !env[i];
+      const label = queued ? `⏳ ${branch}` : env[i] === null ? `? ${branch}` : branch;
+      const title = env[i] ? `Đã có trên ${branch}` : queued ? `Đang chờ deploy lên ${branch}`
+        : env[i] === null ? `Không xác định được (${branch})` : `Chưa có trên ${branch}`;
+      return target && onRequest && env[i] === false && !queued ? (
+        <button key={branch + i} type="button" title={`${title} · bấm để xin deploy`} onClick={() => onRequest(target, branch)}>+ {branch}</button>
+      ) : (
+        <span key={branch + i} className={env[i] ? 'on' : queued ? 'wait' : ''} title={title}>{label}</span>
+      );
+    })}
   </div>
 );
 
-export const GithubPulls: React.FC<{ projectId: string; repo: any; tick: number }> = ({ projectId, repo, tick }) => {
+export const GithubPulls: React.FC<{
+  projectId: string;
+  repo: any;
+  tick: number;
+  pending: any[];
+  canRequest: boolean;
+  onChanged: () => void;
+}> = ({ projectId, repo, tick, pending, canRequest, onChanged }) => {
+  const [confirm, setConfirm] = useState<ConfirmState | null>(null);
+  const requestDeploy = (p: any, target: 'staging' | 'main', branch: string) =>
+    setConfirm({
+      title: `Xin deploy lên ${branch}`,
+      message: <>Đưa nhánh <b>{p.head}</b> (#{p.number} {p.title}) vào hàng chờ deploy lên <b>{branch}</b>?</>,
+      confirmLabel: 'Đưa vào hàng chờ',
+      tone: 'primary',
+      action: async () => {
+        try {
+          await api.post(`${githubBase(projectId)}/repos/${repo.id}/deploys`, { prNumber: p.number, target });
+          onChanged();
+        } catch (err) {
+          alert(getErrorMessage(err, 'Không gửi được yêu cầu deploy'));
+        }
+        setConfirm(null);
+      }
+    });
   const [filters, setFilters] = useState(EMPTY);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -133,7 +171,9 @@ export const GithubPulls: React.FC<{ projectId: string; repo: any; tick: number 
                       )}
                     </div>
                   </div>
-                  <Pipeline branches={branches} env={[p.env.dev, p.env.staging, p.env.main]} />
+                  <Pipeline branches={branches} env={[p.env.dev, p.env.staging, p.env.main]}
+                    waiting={pending.filter((d) => d.repoId === repo.id && d.prNumber === p.number).map((d) => d.target)}
+                    onRequest={canRequest && p.state !== 'closed' ? (target, branch) => requestDeploy(p, target, branch) : undefined} />
                 </div>
               );
             })}
@@ -141,6 +181,7 @@ export const GithubPulls: React.FC<{ projectId: string; repo: any; tick: number 
         )}
       </div>
       {data && <Pager page={page} hasMore={data.hasMore} onPage={setPage} />}
+      <ConfirmDialog state={confirm} onClose={() => setConfirm(null)} />
     </div>
   );
 };
