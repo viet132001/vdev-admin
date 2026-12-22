@@ -25,20 +25,24 @@ const ENV_ORDER = ['prod', 'uat', 'staging', 'dev'];
 // Dev containers may share a machine (and its env label) with UAT: the name wins then.
 // A label of its own (e.g. nexq) is a separate system, even if its containers say "staging".
 export const envOf = (s: LogSource) => {
-  if (s.env && !ENV_ORDER.includes(s.env)) return s.env;
+  // A rehearsal copy belongs to the machine running it, not to the environment it mimics
+  if (s.env && (!ENV_ORDER.includes(s.env) || /rehearsal/i.test(s.source))) return s.env;
   return s.source.match(/[-_](prod|uat|staging|dev)\b/i)?.[1].toLowerCase() || s.env || 'khác';
 };
 
 export const kindOf = (s: LogSource) => KINDS.find(([, pattern]) => pattern.test(s.source))?.[0] || APP;
 
-export const shortName = (source: string) => source.replace(/^docker\//, '');
+export const shortName = (source: string) =>
+  source === 'nginx/5xx' ? 'nginx lỗi 5xx' : source.replace(/^docker\//, '');
 
 const rank = (order: string[], value: string) => {
   const i = order.indexOf(value);
   return i < 0 ? order.length : i;
 };
 
-export const groupSources = (sources: LogSource[]): EnvGroup[] => {
+export const groupSources = (found: LogSource[]): EnvGroup[] => {
+  // Same shortcut as the Grafana "5xx" panel, offered wherever there is an access log
+  const sources = [...found, ...found.filter((s) => s.source === 'nginx/access').map((s) => ({ ...s, source: 'nginx/5xx' }))];
   const envs = [...new Set(sources.map(envOf))]
     .sort((a, b) => rank(ENV_ORDER, a) - rank(ENV_ORDER, b) || a.localeCompare(b));
   return envs.map((env) => {

@@ -6,6 +6,7 @@ import { toQuery } from './github/util';
 import { groupSources, shortName, type LogSource } from './logview/sources';
 import { LogHistogram } from './logview/LogHistogram';
 import { ServerHealth } from './logview/ServerHealth';
+import { CiPanel } from './logview/CiPanel';
 
 // Server logs and health, read on demand through the agent on the monitoring host. Nothing is stored.
 
@@ -41,7 +42,7 @@ const ALL = { env: '', host: '', source: '' };
 export const ProjectLogs: React.FC<ProjectTabProps> = ({ project }) => {
   const base = `/api/team-projects/${project.id}/logs`;
   const [status, setStatus] = useState<any>(null);
-  const [view, setView] = useState<'logs' | 'health'>('logs');
+  const [view, setView] = useState<'logs' | 'health' | 'ci'>('logs');
   const [pick, setPick] = useState(ALL);
   const [filters, setFilters] = useState({ minutes: 60, level: '', q: '' });
   const [search, setSearch] = useState('');
@@ -110,6 +111,7 @@ export const ProjectLogs: React.FC<ProjectTabProps> = ({ project }) => {
         <div className="tw-segmented">
           <button type="button" className={view === 'logs' ? 'active' : ''} onClick={() => setView('logs')}>Log</button>
           <button type="button" className={view === 'health' ? 'active' : ''} onClick={() => setView('health')}>Sức khoẻ server</button>
+          <button type="button" className={view === 'ci' ? 'active' : ''} onClick={() => setView('ci')}>CI/CD</button>
         </div>
         <div className="tw-segmented" aria-label="Khoảng thời gian">
           {RANGES.map((r) => (
@@ -120,7 +122,10 @@ export const ProjectLogs: React.FC<ProjectTabProps> = ({ project }) => {
 
       {!status.online && <div className="lv-note">Máy giám sát chưa kết nối tới VDEV.</div>}
 
-      {view === 'health' ? (
+      {view === 'ci' ? (
+        <CiPanel base={base} minutes={filters.minutes} ready={ready}
+          onCiLogs={() => { setPick({ env: 'ci', host: '', source: '' }); setView('logs'); }} />
+      ) : view === 'health' ? (
         <ServerHealth base={base} minutes={filters.minutes} ready={ready}
           onLogs={(env, host) => { setPick({ env, host, source: '' }); setView('logs'); }} />
       ) : (
@@ -154,7 +159,7 @@ export const ProjectLogs: React.FC<ProjectTabProps> = ({ project }) => {
                   <button key={l.value} type="button" className={filters.level === l.value ? 'active' : ''} onClick={() => set({ level: l.value })}>{l.label}</button>
                 ))}
               </div>
-              <input className="form-input lv-search" value={search} maxLength={200} placeholder="Tìm trong log (phân biệt hoa thường)" onChange={(e) => setSearch(e.target.value)} />
+              <input className="form-input lv-search" value={search} maxLength={200} placeholder="Tìm trong log" onChange={(e) => setSearch(e.target.value)} />
               <button type="submit" className="btn btn-secondary btn-sm"><Search size={14} /> Tìm</button>
               <button type="button" className="btn btn-ghost btn-sm" disabled={busy || !ready} onClick={() => load()}><RefreshCw size={14} /> Tải lại</button>
               <label className="lv-live">
@@ -163,7 +168,8 @@ export const ProjectLogs: React.FC<ProjectTabProps> = ({ project }) => {
             </form>
 
             {error && <div className="lv-note">{error}</div>}
-            {histogram.length > 0 && <LogHistogram buckets={histogram} />}
+            {histogram.length > 0 && <><div className="lv-panel-title">Số dòng log theo mức</div><LogHistogram buckets={histogram} /></>}
+            <div className="lv-panel-title">Log</div>
 
             {entries.length > 0 ? (
               <div className="lv-list">

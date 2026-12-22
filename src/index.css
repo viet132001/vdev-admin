@@ -1966,3 +1966,11 @@ button.gh-label:hover { color: var(--text-main); border-color: var(--text-muted)
   .lv-tree { max-height: 200px; }
   .lv-row { grid-template-columns: 1fr; gap: 0; }
 }
+.lv-panel-title { font-size: 0.8rem; font-weight: 600; margin-bottom: -6px; }
+.lv-ok { color: #1a7f37; }
+.lv-fail { color: #cf222e; }
+.lv-run b { font-size: 1.4rem; }
+.lv-split { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background-color: var(--bg-hover); }
+.lv-split .success { background-color: #1a7f37; }
+.lv-split .failure { background-color: #cf222e; }
+.lv-split .other { background-color: var(--border-strong); }
