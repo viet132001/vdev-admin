@@ -69,7 +69,10 @@ Mọi API kiểm tra **thành viên dự án**. Không phải thành viên ⇒ `
 
 ## 4. Lời mời
 
-### 4.1 Người quản lý (JWT, MANAGER)
+### 4.1 Người quản lý (JWT, MANAGER trở lên, hoặc ADMIN hệ thống)
+
+ADMIN của hệ thống (bảng `UserRole`) dùng được mọi endpoint ở mục này với quyền như `MANAGER` (mời tới vai trò `MANAGER`), dù trong dự án chỉ là `MEMBER` / `VIEWER` hoặc chưa là thành viên. Quyền khác trong dự án của họ không đổi.
+
 | Method | Endpoint | Ghi chú |
 |---|---|---|
 | GET | `/api/team-projects/:id/invites` | Lời mời chưa nhận / chưa thu hồi, có `state`: `PENDING / EXPIRED` |

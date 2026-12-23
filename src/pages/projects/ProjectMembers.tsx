@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Copy, Mail, RotateCw, Trash2, X } from 'lucide-react';
 import { api, getErrorMessage } from '../../services/api';
-import { useAuth } from '../../context/AuthContext';
+import { hasRole, useAuth } from '../../context/AuthContext';
 import { useBusy } from '../tasks/agent';
 import { ConfirmDialog, formatDate, type ConfirmState } from '../tasks/shared';
 import { Avatar, TEAM_ROLES, copyText, roleAtLeast, roleLabel, type ProjectTabProps } from './shared';
@@ -21,8 +21,10 @@ export const ProjectMembers: React.FC<ProjectTabProps> = ({ project, reloadProje
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const { busy, run } = useBusy();
   const myRole = project.myRole;
-  const isManager = roleAtLeast(myRole, 'MANAGER');
-  const invitableRoles = TEAM_ROLES.filter((r) => r.value !== 'OWNER' && RANK[r.value] <= RANK[myRole]);
+  // System ADMIN may invite like a MANAGER whatever their project role (inviterRole in vdev-be team-rules.util.ts)
+  const inviteRole = roleAtLeast(myRole, 'MANAGER') ? myRole : hasRole(user, 'ADMIN') ? 'MANAGER' : null;
+  const isManager = inviteRole !== null;
+  const invitableRoles = TEAM_ROLES.filter((r) => r.value !== 'OWNER' && inviteRole !== null && RANK[r.value] <= RANK[inviteRole]);
 
   const loadInvites = useCallback(async () => {
     if (!isManager) return;
