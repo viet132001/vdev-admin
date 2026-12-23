@@ -13,6 +13,23 @@ export const githubBase = (projectId: string) => `/api/team-projects/${projectId
 const cache = new Map<string, unknown>();
 const cacheKey = (url: string) => `${localStorage.getItem('vdev_token')}:${url}`;
 
+const remember = (url: string, data: unknown) => {
+  const key = cacheKey(url);
+  cache.delete(key);
+  if (cache.size >= 80) cache.delete(cache.keys().next().value as string);
+  cache.set(key, data);
+};
+
+/** Fetches a page the user is likely to open next. Failing is fine: opening it asks again. */
+export const prefetch = async (url: string) => {
+  if (cache.has(cacheKey(url))) return;
+  try {
+    remember(url, await api.get(url, { noCache: true }));
+  } catch {
+    // Shown when the user really opens it
+  }
+};
+
 /** Loads `url` and again whenever `tick` changes. Errors show inline, not as alerts, since reloads are automatic. */
 export function useGithub<T>(url: string | null, tick: number) {
   const [result, setResult] = useState<{ url: string; data: T } | null>(null);
@@ -26,8 +43,7 @@ export function useGithub<T>(url: string | null, tick: number) {
       const next = await api.get(url, { noCache: true });
       // The user may have switched repo or page while this was in flight
       if (current.current !== url) return;
-      if (cache.size >= 50) cache.delete(cache.keys().next().value as string);
-      cache.set(cacheKey(url), next);
+      remember(url, next);
       setResult({ url, data: next });
       setError('');
     } catch (err) {
@@ -49,8 +65,29 @@ export function useGithub<T>(url: string | null, tick: number) {
   return { data, error, reload: load, stale: fresh === undefined && cached === undefined };
 }
 
+/** State remembered in this browser, so a filter stays the way the user left it */
+export function useSaved<T extends string | boolean>(name: string, initial: T) {
+  const key = `vdev_gh.${name}`;
+  const [value, setValue] = useState<T>(() => {
+    try {
+      const saved = localStorage.getItem(key);
+      return saved === null ? initial : JSON.parse(saved);
+    } catch {
+      return initial;
+    }
+  });
+  const save = (next: T) => {
+    setValue(next);
+    try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* storage blocked: keep it for this visit */ }
+  };
+  return [value, save] as const;
+}
+
+/** Author filter meaning "whoever is signed in" */
+export const ME = '@me';
+
 /** Project members by lower-cased GitHub login */
-export type Members = Map<string | undefined, { userId: string; fullName: string; githubLogin: string }>;
+export type Members = Map<string | undefined, { userId: string; fullName: string; githubLogin: string; photo: string }>;
 
 export const personOptionsWith = (people: Person[], members: Members) =>
   personOptions(people.map((p) => ({ ...p, name: members.get(p.login.toLowerCase())?.fullName || p.name })));

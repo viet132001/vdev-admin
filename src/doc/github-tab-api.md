@@ -117,12 +117,12 @@ Chỉ ghi nhận yêu cầu và kết quả. VDEV **không** tự chạy pipelin
 | Method | Đường dẫn | Ai | Ghi chú |
 |---|---|---|---|
 | GET | `/deploys` | VIEWER+ | `{ pending[], history[], devops[], canRequest, canHandle, canAssignDevops }` |
-| POST | `/repos/:repoId/deploys` | MEMBER+ | `{ prNumber, target: "staging"\|"main" }`; tên nhánh, tiêu đề BE tự lấy từ GitHub |
+| POST | `/repos/:repoId/deploys` | MEMBER+ | `{ prNumbers[], target: "staging"\|"main", note? }`; các PR của một lượt xin có chung `batchId` và `note`; tên nhánh, tiêu đề BE tự lấy từ GitHub |
 | PATCH | `/deploys/:deployId` | devops / người xin | `{ status }`: `DEPLOYED`, `REJECTED` (devops, ADMIN); `CANCELLED` (thêm người xin) |
 | POST | `/devops` | MANAGER+, ADMIN | `{ userIds[] }` thay toàn bộ danh sách devops |
 
 Mỗi PR chỉ có một yêu cầu đang chờ cho mỗi đích (409). Sự kiện `github.deploy`.
-Migration `20261222000200_add_team_github_deploys` (thêm `TeamMember.isDevops`, bảng `TeamGithubDeploy`).
+Migration `20261222000200_add_team_github_deploys` (thêm `TeamMember.isDevops`, bảng `TeamGithubDeploy`), `20261223000100_add_team_github_deploy_batch` (`batchId`, `note`).
 
 ### 4.5 Tài khoản GitHub của thành viên
 
@@ -134,13 +134,7 @@ Migration `20261222000200_add_team_github_deploys` (thêm `TeamMember.isDevops`,
 
 Chỉ tự khai, không xác thực với GitHub. Migration `20261222000300_add_team_member_github_login`.
 
-### 4.6 Phiên bản các nhánh
-
-`GET /repos/:repoId/branches?page=&q=` (VIEWER+), 20 nhánh mỗi trang, `main` / `staging` / `dev` đứng đầu.
-Mỗi nhánh: `name, isEnv, protected, sha, tags[], message, url, author, authorName, avatarUrl, updatedAt, ahead, behind, pull`.
-`ahead` / `behind` so với nhánh main (`null` cho chính main). Chỉ xét tối đa 300 nhánh (`limited`).
-
-### 4.7 Cache
+### 4.6 Cache
 
 BE giữ kết quả GitHub 30 giây; từ 30 giây đến 5 phút trả ngay bản cũ và làm mới ở nền. Webhook xoá cache của repo.
 

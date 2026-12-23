@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { ExternalLink, X } from 'lucide-react';
-import { Avatar, ProgressBar } from '../shared';
+import { ChevronDown, ChevronRight, ExternalLink, X } from 'lucide-react';
+import { Avatar } from '../shared';
 import { Loading, Menu, Pager, StatusIcon } from './common';
-import { formatAgo, formatDuration, formatTime, githubBase, personOptionsWith, toQuery, useGithub, type Members, type Person } from './util';
+import { formatAgo, formatDuration, formatTime, githubBase, ME, personOptionsWith, toQuery, useGithub, useSaved, type Members, type Person } from './util';
 
 interface LogTarget { jobId: number; step?: number; title: string }
 
@@ -28,115 +28,131 @@ const LogModal: React.FC<{ base: string; target: LogTarget; onClose: () => void 
   );
 };
 
+const QUIET = new Set(['success', 'neutral', 'cancelled']);
+// GitHub's own housekeeping steps only matter when they fail; the full job log still has them
+const HOUSEKEEPING = /^(Set up job|Complete job|Post )/;
+const worthShowing = (step: any) =>
+  step.conclusion !== 'skipped' && (step.conclusion === 'failure' || !HOUSEKEEPING.test(step.name));
+
+const STATES = [
+  { value: '', label: 'Tất cả' },
+  { value: 'failure', label: 'Lỗi' },
+  { value: 'in_progress', label: 'Đang chạy' },
+  { value: 'success', label: 'Thành công' }
+];
+
 const Jobs: React.FC<{ base: string; runId: number; tick: number; canReadLogs: boolean; onLog: (t: LogTarget) => void }> = ({ base, runId, tick, canReadLogs, onLog }) => {
   const { data, error } = useGithub<any[]>(`${base}/runs/${runId}/jobs`, tick);
+  const [toggled, setToggled] = useState<Record<number, boolean>>({});
   if (!data) return <Loading error={error} />;
+  const ran = data.filter((job) => job.conclusion !== 'skipped');
+  const skipped = data.filter((job) => job.conclusion === 'skipped');
   return (
-    <div className="flex flex-col gap-3" style={{ width: '100%', paddingLeft: 12 }}>
-      {data.map((job) => (
-        <div key={job.id} className="flex flex-col gap-1">
-          <div className="flex align-center gap-2" style={{ flexWrap: 'wrap' }}>
-            <StatusIcon status={job.status} conclusion={job.conclusion} />
-            <b style={{ fontSize: '0.85rem' }}>{job.name}</b>
-            <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>
-              {job.progress.done}/{job.progress.total} step {formatDuration(job.durationSec)}
-            </span>
-            {canReadLogs && job.status === 'completed' && (
-              <button className="btn btn-ghost btn-sm" onClick={() => onLog({ jobId: job.id, title: job.name })}>Log cả job</button>
-            )}
-          </div>
-          <ProgressBar value={job.progress.total ? (job.progress.done / job.progress.total) * 100 : 0} height={4} />
-          {job.steps.map((step: any) => (
-            <div key={step.number} className="flex align-center gap-2" style={{ fontSize: '0.8rem', flexWrap: 'wrap' }}>
-              <StatusIcon status={step.status} conclusion={step.conclusion} size={14} />
-              <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{step.number}. {step.name}</span>
-              <span style={{ color: 'var(--text-muted)' }}>{formatDuration(step.durationSec)}</span>
-              {canReadLogs && job.status === 'completed' && step.startedAt && step.conclusion !== 'skipped' && (
-                <button className="btn btn-ghost btn-sm" onClick={() => onLog({ jobId: job.id, step: step.number, title: `${job.name} · ${step.name}` })}>Log</button>
+    <div className="gh-jobs">
+      {ran.map((job) => {
+        const done = job.status === 'completed';
+        // Failed or still running is what people open a run for
+        const open = toggled[job.id] ?? !(done && QUIET.has(job.conclusion));
+        return (
+          <div key={job.id}>
+            <div className="gh-job">
+              <button type="button" className="gh-job-name" aria-expanded={open} onClick={() => setToggled((t) => ({ ...t, [job.id]: !open }))}>
+                {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                <StatusIcon status={job.status} conclusion={job.conclusion} />
+                <span>{job.name}</span>
+              </button>
+              <span>{done ? formatDuration(job.durationSec) : `${job.progress.done}/${job.progress.total} bước`}</span>
+              {canReadLogs && done && (
+                <button type="button" className="gh-log" onClick={() => onLog({ jobId: job.id, title: job.name })}>Xem log</button>
               )}
             </div>
-          ))}
-        </div>
-      ))}
+            {open && job.steps.filter(worthShowing).map((step: any) => (
+              <div key={step.number} className="gh-step">
+                <StatusIcon status={step.status} conclusion={step.conclusion} size={14} />
+                <span className="gh-step-name">{step.name.replace(/@[0-9a-f]{40}$/, '')}</span>
+                <span>{formatDuration(step.durationSec)}</span>
+                {canReadLogs && done && step.startedAt && (
+                  <button type="button" className="gh-log" onClick={() => onLog({ jobId: job.id, step: step.number, title: `${job.name} · ${step.name}` })}>Xem log</button>
+                )}
+              </div>
+            ))}
+          </div>
+        );
+      })}
+      {skipped.length > 0 && <div className="gh-job-skipped">Bỏ qua: {skipped.map((job) => job.name).join(', ')}</div>}
     </div>
   );
 };
 
-const EMPTY = { branch: '', status: '', workflow: '', actor: '', event: '' };
-
 export const GithubRuns: React.FC<{ projectId: string; repo: any; tick: number; members: Members; myLogin: string; canReadLogs: boolean }> = ({ projectId, repo, tick, members, myLogin, canReadLogs }) => {
-  const [filters, setFilters] = useState(EMPTY);
+  const [savedStatus, setStatus] = useSaved<string>('runs.status', '');
+  const status = STATES.some((s) => s.value === savedStatus) ? savedStatus : '';
+  const [actor, setActor] = useSaved<string>('runs.actor', ME);
+  const [branch, setBranch] = useState('');
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<number | null>(null);
   const [log, setLog] = useState<LogTarget | null>(null);
   const base = `${githubBase(projectId)}/repos/${repo.id}`;
-  const { data, error, stale } = useGithub<any>(`${base}/runs?${toQuery({ ...filters, page })}`, tick);
-  const set = (key: keyof typeof EMPTY, value: string) => { setFilters((f) => ({ ...f, [key]: value })); setPage(1); setOpen(null); };
+  const actorLogin = actor === ME ? myLogin : actor;
+  const mine = !!myLogin && actorLogin === myLogin;
+  const urlOf = (n: number) => `${base}/runs?${toQuery({ status, actor: actorLogin, branch, page: n })}`;
+  const { data, error, stale } = useGithub<any>(urlOf(page), tick);
+  // Every filter change goes back to the first page
+  const change = (apply: () => void) => { apply(); setPage(1); setOpen(null); };
   const actors: Person[] = data?.facets?.actors || [];
-  const workflows: { id: number; name: string }[] = data?.facets?.workflows || [];
   const branches = Array.from(new Set<string>([repo.devBranch, repo.stagingBranch, repo.mainBranch]));
-  const filtered = Object.values(filters).some(Boolean);
-  const mine = actors.find((a) => a.login.toLowerCase() === myLogin)?.login || myLogin;
 
   return (
     <div className="flex flex-col gap-3">
-      {filtered && <button type="button" className="gh-clear" onClick={() => { setFilters(EMPTY); setPage(1); }}><X size={14} /> Xoá bộ lọc</button>}
       <div className="gh-box">
         <div className="gh-box-head">
-          <b>Lượt chạy</b>
+          <div className="gh-states">
+            {STATES.map((s) => (
+              <button key={s.value} type="button" className={status === s.value ? 'active' : ''} onClick={() => change(() => setStatus(s.value))}>{s.label}</button>
+            ))}
+          </div>
           <div className="gh-menus">
-            <Menu label="Workflow" value={filters.workflow} onChange={(v) => set('workflow', v)}
-              options={workflows.map((w) => ({ value: String(w.id), label: w.name }))} />
-            <Menu label="Sự kiện" value={filters.event} onChange={(v) => set('event', v)} options={[
-              { value: 'push', label: 'Push' }, { value: 'pull_request', label: 'Pull request' },
-              { value: 'workflow_dispatch', label: 'Chạy tay' }, { value: 'schedule', label: 'Theo lịch' }
-            ]} />
-            <Menu label="Trạng thái" value={filters.status} onChange={(v) => set('status', v)} options={[
-              { value: 'success', label: 'Thành công' }, { value: 'failure', label: 'Lỗi' }, { value: 'in_progress', label: 'Đang chạy' },
-              { value: 'queued', label: 'Đang chờ' }, { value: 'cancelled', label: 'Đã huỷ' }, { value: 'skipped', label: 'Bỏ qua' },
-              { value: 'action_required', label: 'Chờ thao tác' }
-            ]} />
-            <Menu label="Nhánh" value={filters.branch} onChange={(v) => set('branch', v)} options={branches.map((b) => ({ value: b, label: b }))} />
             {myLogin && (
-              <button type="button" className={`gh-mine ${filters.actor === mine ? 'active' : ''}`} aria-pressed={filters.actor === mine}
-                onClick={() => set('actor', filters.actor === mine ? '' : mine)}>Của tôi</button>
+              <button type="button" className={`gh-mine ${mine ? 'active' : ''}`} aria-pressed={mine}
+                onClick={() => change(() => setActor(mine ? '' : ME))}>Của tôi</button>
             )}
-            <Menu label="Người chạy" value={filters.actor} onChange={(v) => set('actor', v)} options={personOptionsWith(actors, members)} />
+            <Menu label="Người chạy" value={mine ? '' : actorLogin} onChange={(v) => change(() => setActor(v))} options={personOptionsWith(actors, members)} />
+            <Menu label="Nhánh" value={branch} onChange={(v) => change(() => setBranch(v))} options={branches.map((b) => ({ value: b, label: b }))} />
           </div>
         </div>
 
         {error && <div className="alert-banner alert-banner-danger">{error}</div>}
         {!data ? (!error && <Loading error="" />) : (
           <div className={`gh-rows ${stale && !error ? 'stale' : ''}`}>
-            {data.items.length === 0 && <div className="gh-none">Không có lượt chạy nào khớp bộ lọc.</div>}
+            {data.items.length === 0 && <div className="gh-none">{mine ? 'Bạn không có lượt chạy nào ở đây. Bấm “Của tôi” để xem của mọi người.' : 'Không có lượt chạy nào khớp bộ lọc.'}</div>}
             {data.items.map((run: any) => (
               <div key={run.id} className="gh-row">
-                <StatusIcon status={run.status} conclusion={run.conclusion} size={18} />
+                <StatusIcon status={run.status} conclusion={run.conclusion} size={20} />
                 <div className="gh-row-main">
                   <div className="gh-row-title">
                     <button type="button" className="gh-title" aria-expanded={open === run.id} onClick={() => setOpen(open === run.id ? null : run.id)}>
                       {run.title}
                     </button>
-                    <span className="gh-label">{run.branch}</span>
+                    <span className="gh-label ref">{run.branch}</span>
                   </div>
                   <div className="gh-meta">
                     <span>{run.name}</span>
-                    <button type="button" className="gh-author" title={`Lọc lượt chạy của @${run.actor}`} onClick={() => set('actor', run.actor || '')}>
-                      <Avatar name={members.get(run.actor?.toLowerCase())?.fullName || run.actorName || run.actor} src={run.avatarUrl} size={18} />
+                    <button type="button" className="gh-author" title={`Lọc lượt chạy của @${run.actor}`} onClick={() => change(() => setActor(run.actor || ''))}>
+                      <Avatar name={members.get(run.actor?.toLowerCase())?.fullName || run.actorName || run.actor} src={run.avatarUrl} size={20} />
                       {members.get(run.actor?.toLowerCase())?.fullName || run.actorName || run.actor}
                     </button>
                     <span title={formatTime(run.startedAt)}>{formatAgo(run.startedAt)}</span>
                     <span>{formatDuration(run.durationSec)}</span>
                   </div>
                 </div>
-                <a className="icon-btn" href={run.url} target="_blank" rel="noreferrer" title="Mở trên GitHub"><ExternalLink size={15} /></a>
+                <a className="icon-btn" href={run.url} target="_blank" rel="noreferrer" title="Mở trên GitHub"><ExternalLink size={16} /></a>
                 {open === run.id && <Jobs base={base} runId={run.id} tick={tick} canReadLogs={canReadLogs} onLog={setLog} />}
               </div>
             ))}
           </div>
         )}
       </div>
-      {data && <Pager page={page} hasMore={data.hasMore} onPage={(p) => { setPage(p); setOpen(null); }} />}
+      {data && <Pager page={page} hasMore={data.hasMore} next={urlOf(page + 1)} onPage={(p) => { setPage(p); setOpen(null); }} />}
       {log && <LogModal base={base} target={log} onClose={() => setLog(null)} />}
     </div>
   );

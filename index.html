@@ -10,10 +10,16 @@
       (function () {
         var pref = 'system';
         try { pref = localStorage.getItem('vdev_theme') || 'system'; } catch (e) {}
+        var custom = null;
+        try { if (pref === 'custom') custom = JSON.parse(localStorage.getItem('vdev_palette')); } catch (e) {}
         var dark = pref === 'dark' || (pref !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-        var t = dark ? 'dark' : 'light';
+        var t = custom && custom.theme ? custom.theme : dark ? 'dark' : 'light';
         document.documentElement.dataset.theme = t;
         document.documentElement.style.colorScheme = t;
+        if (custom && custom.vars) {
+          document.documentElement.dataset.palette = custom.id;
+          for (var k in custom.vars) document.documentElement.style.setProperty(k, custom.vars[k]);
+        }
       })();
     </script>
   </head>
