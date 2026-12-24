@@ -45,6 +45,7 @@ Hệ thống dùng bảng màu **trung tính (đen – trắng – xám, thang z
 * Bo góc: `6px` (`--radius-sm`: badge, nút nhỏ), `8px` (`--radius-md`: nút, input), `12px` (`--radius-lg`: thẻ, modal).
 * Badge dạng viền mảnh, chữ màu theo ý nghĩa; không tô nền màu.
 * Ngoại lệ: sân chơi của game Thủ thành là cảnh game có đồ hoạ riêng (màu, gradient, hiệu ứng), không theo token và không đổi theo Sáng / Tối. Phần giao diện quanh sân chơi vẫn theo chuẩn này.
+* Ngoại lệ: theme trọn bộ do người dùng tự bật (`src/theme/skins.css`) được có hình nền, gradient và kiểu nút riêng; mọi luật nằm dưới `[data-skin]`, không ảnh hưởng Sáng / Tối.
 * Không dùng emoji làm trang trí giao diện (emoji chỉ xuất hiện khi người dùng tự đặt làm icon).
 * Trạng thái / ưu tiên dùng token CSS (không hard-code mã màu) để tự đổi theo Sáng / Tối.
 

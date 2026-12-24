@@ -3,6 +3,7 @@ import { LogOut, X } from 'lucide-react';
 import { hasRole, useAuth } from '../context/AuthContext';
 import { api, getErrorMessage } from '../services/api';
 import { ThemeSwitch } from './ThemeToggle';
+import { SkinPicker } from './SkinPicker';
 import { UserAvatar } from './UserAvatar';
 import { uploadAvatar } from '../services/avatar';
 
@@ -66,7 +67,7 @@ export const SettingsModal: React.FC<Props> = ({ onClose, onLogout }) => {
 
   return (
     <div className="modal-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modal-content" style={{ maxWidth: 440 }} role="dialog" aria-modal="true" aria-label="Cài đặt">
+      <div className="modal-content" style={{ maxWidth: 520 }} role="dialog" aria-modal="true" aria-label="Cài đặt">
         <div className="modal-header">
           <h3 style={{ margin: 0 }}>Cài đặt</h3>
           <button className="icon-btn" onClick={onClose} aria-label="Đóng"><X size={18} /></button>
@@ -117,6 +118,7 @@ export const SettingsModal: React.FC<Props> = ({ onClose, onLogout }) => {
           <section>
             <div className="nav-section-label" style={{ padding: 0, marginBottom: 8 }}>Giao diện</div>
             <ThemeSwitch />
+            <SkinPicker />
           </section>
         </div>
         <div className="modal-footer" style={{ justifyContent: 'space-between' }}>

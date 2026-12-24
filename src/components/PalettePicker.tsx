@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, X } from 'lucide-react';
-import { useTheme } from '../context/ThemeContext';
+import { paletteOf, useTheme } from '../context/ThemeContext';
 import { ACCENTS, PALETTES, paletteVars, type Palette } from '../theme/palettes';
 
 const GROUPS = [
@@ -72,7 +72,7 @@ export const PalettePicker: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               <label className={`pal-own ${ownAccent ? 'active' : ''}`}>
                 <input
                   type="color"
-                  value={custom.accent || PALETTES.find((p) => p.id === custom.id)?.accent}
+                  value={custom.accent || paletteOf(custom).accent}
                   onChange={(e) => setCustom({ id: custom.id, accent: e.target.value })}
                 />
                 Tự chọn

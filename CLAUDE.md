@@ -16,6 +16,8 @@ index.html, src/main.tsx      entry: render <App/>, import src/index.css
 src/App.tsx                   router (basename "/vdev-admin"), ProtectedRoute / GuestRoute, "/" → "/tasks"
 src/context/ThemeContext.tsx  ThemeProvider + useTheme(): Sáng / Tối / Hệ thống / Tuỳ chỉnh, lưu localStorage vdev_theme (bộ màu tự chọn ở vdev_palette), ghi <html data-theme>
 src/theme/palettes.ts         các bộ màu + màu nhấn, paletteVars() đổi thành biến CSS và chỉnh cho đủ tương phản; popup chọn ở components/PalettePicker.tsx
+src/theme/skins.ts + skins.css  theme trọn bộ (Anime, Wibu, Doomsday, Manga, Mecha, Pixel): màu ở skins.ts, hình nền / huy hiệu / kiểu nút / khung ở skins.css dưới [data-skin], hình tự vẽ ở theme/art/ (repo public: không thêm ảnh có bản quyền). Chọn ở components/SkinPicker.tsx trong Cài đặt
+src/theme/scene.ts            hình nền: theo theme / ảnh của người dùng (chỉ nằm trong IndexedDB của trình duyệt, không gửi lên BE) / không hình, độ rõ tối đa 60% để chữ còn đọc được
 src/context/AuthContext.tsx   AuthProvider + useAuth(): login / register / logout / Google login, tải /api/auth/profile; hasRole(user, ...roles)
 src/services/api.ts           API client duy nhất: api.get/post/patch/delete, authFetch, getErrorMessage, cache, isNetworkError (không có mock: BE không chạy thì báo lỗi)
 src/components/               Layout.tsx (sidebar + mobile header), ThemeToggle.tsx (ThemeSwitch ở sidebar, ThemeToggleButton ở trang đăng nhập / header mobile), MoneyInput.tsx, GoogleLoginButton.tsx,
