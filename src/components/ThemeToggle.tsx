@@ -1,16 +1,16 @@
 import React, { useCallback, useState } from 'react';
 import { Monitor, Moon, Palette, Sun } from 'lucide-react';
 import { useTheme, type ThemePref } from '../context/ThemeContext';
-import { PalettePicker } from './PalettePicker';
+import { ThemePicker } from './ThemePicker';
 
 const OPTIONS: { value: ThemePref; label: string; icon: typeof Sun }[] = [
   { value: 'light', label: 'Sáng', icon: Sun },
   { value: 'dark', label: 'Tối', icon: Moon },
   { value: 'system', label: 'Hệ thống', icon: Monitor },
-  { value: 'custom', label: 'Tuỳ chỉnh', icon: Palette },
+  { value: 'custom', label: 'Theme', icon: Palette },
 ];
 
-/** Segmented control: Sáng / Tối / Hệ thống / Tuỳ chỉnh (the last one opens the palette popup). */
+/** Segmented control: Sáng / Tối / Hệ thống / Theme (the last one opens the theme popup). */
 export const ThemeSwitch: React.FC = () => {
   const { theme, setTheme } = useTheme();
   const [picking, setPicking] = useState(false);
@@ -33,7 +33,7 @@ export const ThemeSwitch: React.FC = () => {
         </button>
       ))}
     </div>
-    {picking && <PalettePicker onClose={closePicker} />}
+    {picking && <ThemePicker onClose={closePicker} />}
     </>
   );
 };
