@@ -18,6 +18,7 @@
         document.documentElement.style.colorScheme = t;
         if (custom && custom.vars) {
           document.documentElement.dataset.palette = custom.id;
+          if (custom.skin) document.documentElement.dataset.skin = custom.skin;
           for (var k in custom.vars) document.documentElement.style.setProperty(k, custom.vars[k]);
         }
       })();

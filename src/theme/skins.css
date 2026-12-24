@@ -1,0 +1,113 @@
+/* Full looks (see skins.ts). Colours come from the palette; this file only holds pictures and shapes.
+   Pictures load when a look is on: the browser fetches just the url() that applies. */
+
+/* ---- Picker ---- */
+.skin-picker { margin-top: 16px; }
+.skin-picker .pal-heading { margin: 16px 0 8px; }
+.skin-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.skin-card { padding: 0; overflow: hidden; text-align: left; cursor: pointer; font-family: inherit; color: var(--text-main); background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); }
+.skin-card:hover { background: var(--bg-hover); }
+.skin-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.skin-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.skin-card img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.skin-card span { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; font-size: 0.8125rem; font-weight: 600; }
+.skin-scene { display: flex; flex-wrap: wrap; gap: 8px; }
+.skin-scene img { width: 26px; height: 18px; object-fit: cover; border-radius: 4px; }
+.skin-show { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: 0.8125rem; color: var(--text-muted); }
+.skin-show input { flex: 1; min-width: 0; }
+.skin-show b { min-width: 40px; text-align: right; color: var(--text-main); }
+.skin-error { margin-top: 8px; font-size: 0.8125rem; color: var(--danger); }
+
+/* ---- Background: one fixed layer under the page, so scrolling never repaints it ---- */
+body::before, body::after { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+[data-skin] body[data-scene="theme"]::before { content: ''; background: var(--scene) center bottom / cover no-repeat; opacity: var(--scene-show, 0.3); }
+body[data-scene="own"]::before { content: ''; background: var(--own-image) center / cover no-repeat; opacity: var(--scene-show, 0.3); }
+[data-skin="anime"] body { --scene: url('./art/anime.svg'); --badge: url('./art/anime-badge.svg'); }
+[data-skin="wibu"] body { --scene: url('./art/wibu.svg'); --badge: url('./art/wibu-badge.svg'); }
+[data-skin="doomsday"] body { --scene: url('./art/doomsday.svg'); --badge: url('./art/doomsday-badge.svg'); }
+[data-skin="manga"] body { --scene: url('./art/manga.svg'); --badge: url('./art/manga-badge.svg'); }
+[data-skin="mecha"] body { --scene: url('./art/mecha.svg'); --badge: url('./art/mecha-badge.svg'); }
+[data-skin="pixel"] body { --scene: url('./art/pixel.svg'); --badge: url('./art/pixel-badge.svg'); }
+[data-skin="pixel"] body::before { image-rendering: pixelated; }
+
+/* Falling petals / embers: transform only, so the GPU moves one still picture */
+[data-skin="anime"] body[data-scene="theme"]::after, [data-skin="doomsday"] body[data-scene="theme"]::after {
+  content: ''; inset: -800px 0 0; background: url('./art/petals.svg') 0 0 / 800px 800px; opacity: 0.7; animation: skin-fall 40s linear infinite;
+}
+[data-skin="doomsday"] body[data-scene="theme"]::after { background-image: url('./art/embers.svg'); animation-duration: 60s; animation-direction: reverse; }
+@keyframes skin-fall { to { transform: translate3d(0, 800px, 0); } }
+@media (prefers-reduced-motion: reduce) { body::after { animation: none !important; } }
+
+/* Text that lies straight on the picture gets a soft halo in the page colour */
+[data-skin] body:not([data-scene="none"]) .main-content, body[data-scene="own"] .main-content { text-shadow: 0 0 3px var(--bg-app), 0 0 8px var(--bg-app); }
+.main-content :is(.card, .gh-box, .lv-host, .btn, .badge, .form-input, .modal-content, .table-container, .empty-state) { text-shadow: none; }
+
+/* ---- Shared by every look ---- */
+[data-skin] .brand-mark { width: 38px; height: 38px; font-size: 0; background: var(--badge) center / contain no-repeat; box-shadow: none; border-radius: 0; }
+[data-skin] .brand-name::after { content: var(--motto) / ''; display: block; margin-top: 2px; font-size: 0.72rem; font-weight: 500; letter-spacing: 0; color: var(--accent); }
+[data-skin] .sidebar-foot::before { content: ''; align-self: center; width: 92px; height: 92px; margin: 0 0 -12px; background: var(--badge) center bottom / contain no-repeat; }
+[data-skin] .sidebar-foot { border-top: none; }
+[data-skin] .sidebar-foot .user-card { background: var(--bg-hover); border-radius: var(--radius-md); }
+[data-skin] .empty-state::before { content: ''; width: 84px; height: 84px; margin-bottom: 12px; background: var(--badge) center / contain no-repeat; }
+[data-skin] .empty-state > svg, [data-skin] .empty-state-icon { display: none; }
+[data-skin] .auth-aside { background: linear-gradient(rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.55)), var(--scene) center bottom / cover; }
+[data-skin] .auth-aside :is(p, span) { color: #f4f4f5 !important; }
+[data-skin] .btn-danger { color: var(--bg-card); }
+[data-skin][data-theme="light"] .btn-danger { color: #fff; }
+@media (max-height: 640px) { [data-skin] .sidebar-foot::before { display: none; } }
+
+/* ---- Anime: soft, round, glossy ---- */
+[data-skin="anime"] { --motto: 'Mùa hoa anh đào'; --radius-sm: 10px; --radius-md: 14px; --radius-lg: 22px; --shadow-sm: 0 2px 8px rgb(194 37 92 / 0.08); --shadow-md: 0 4px 14px rgb(194 37 92 / 0.14); }
+[data-skin="anime"] .btn { border-radius: 999px; }
+[data-skin="anime"] .btn-primary { background-image: linear-gradient(rgb(255 255 255 / 0.16), transparent 50%); box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 35%, transparent); }
+[data-skin="anime"] .nav-item { border-radius: 999px; }
+[data-skin="anime"] .nav-item.active::before { left: auto; right: 12px; top: 50%; bottom: auto; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; }
+
+/* ---- Wibu: neon outline and glow ---- */
+[data-skin="wibu"] { --motto: 'Akihabara 23:59'; --radius-sm: 6px; --radius-md: 10px; --radius-lg: 14px; }
+[data-skin="wibu"] :is(.card, .gh-box, .modal-content, .lv-host) { border-color: color-mix(in srgb, var(--accent) 45%, var(--border-color)); box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 16%, transparent); }
+[data-skin="wibu"] .btn-primary { background-image: linear-gradient(100deg, var(--accent), var(--merged)); box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 55%, transparent); font-weight: 700; }
+[data-skin="wibu"] .btn-secondary { border-color: var(--link); }
+[data-skin="wibu"] .nav-item.active { box-shadow: inset 0 0 0 1px var(--accent), 0 0 12px color-mix(in srgb, var(--accent) 35%, transparent); }
+[data-skin="wibu"] .brand-name { text-shadow: 0 0 10px var(--accent); }
+
+/* ---- Doomsday: scrap metal and hazard tape ---- */
+[data-skin="doomsday"] { --motto: 'Khu trú ẩn 07'; --radius-sm: 2px; --radius-md: 2px; --radius-lg: 3px; --tape: repeating-linear-gradient(-45deg, #f2b51d 0 10px, #17110e 10px 20px); }
+[data-skin="doomsday"] :is(h1, h2, h3, .btn, .nav-item) { font-family: Bahnschrift, 'Roboto Condensed', 'Arial Narrow', var(--font-sans); letter-spacing: 0.02em; }
+[data-skin="doomsday"] .btn-primary { font-weight: 700; text-transform: uppercase; clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+[data-skin="doomsday"] .sidebar { border-top: 6px solid; border-image: var(--tape) 6; border-width: 6px 0 0; }
+[data-skin="doomsday"] .modal-header { border-bottom: 5px solid; border-image: var(--tape) 5; }
+[data-skin="doomsday"] :is(.card, .gh-box, .lv-host) { border-left: 3px solid var(--accent); }
+[data-skin="doomsday"] .nav-item.active { box-shadow: inset 0 0 0 1px var(--border-strong); }
+
+/* ---- Manga: thick ink and hard shadows ---- */
+[data-skin="manga"] { --motto: 'Tập 1'; --radius-sm: 0; --radius-md: 0; --radius-lg: 0; }
+[data-skin="manga"] :is(.card, .gh-box, .lv-host, .modal-content, .table-container) { border: 2px solid var(--text-main); box-shadow: 4px 4px 0 var(--text-main); }
+[data-skin="manga"] .sidebar { border-right: 3px solid var(--text-main); }
+[data-skin="manga"] .btn:not(.btn-ghost) { border: 2px solid var(--text-main); font-weight: 700; box-shadow: 3px 3px 0 var(--text-main); }
+[data-skin="manga"] .btn:not(.btn-ghost):active:not(:disabled) { transform: translate(3px, 3px); box-shadow: none; }
+[data-skin="manga"] :is(h1, h2, h3) { font-weight: 800; }
+[data-skin="manga"] .form-input { border: 2px solid var(--text-main); box-shadow: none; }
+[data-skin="manga"] .nav-item.active { background: var(--text-main); color: var(--bg-card); }
+[data-skin="manga"] .nav-item.active svg { color: var(--bg-card); }
+
+/* ---- Mecha: cut corners and cockpit lines ---- */
+[data-skin="mecha"] { --motto: 'Đơn vị 01'; --radius-sm: 0; --radius-md: 0; --radius-lg: 0; }
+[data-skin="mecha"] :is(h1, h2, h3, .btn, .nav-item, .nav-section-label) { font-family: Bahnschrift, 'Roboto Condensed', var(--font-sans); letter-spacing: 0.03em; }
+[data-skin="mecha"] .btn-primary { font-weight: 700; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px)); }
+[data-skin="mecha"] :is(.card, .gh-box, .lv-host, .modal-content) {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border-color)); box-shadow: inset 0 2px 0 color-mix(in srgb, var(--accent) 60%, transparent);
+}
+[data-skin="mecha"] .nav-item.active { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 24%, var(--bg-card)), var(--bg-card)); }
+
+/* ---- Pixel: chunky 8-bit frames ---- */
+[data-skin="pixel"] { --motto: 'Màn 1-1'; --radius-sm: 0; --radius-md: 0; --radius-lg: 0; }
+[data-skin="pixel"] :is(h1, h2, h3, .btn, .nav-item, .brand-name) { font-family: 'Cascadia Mono', Consolas, Menlo, var(--font-mono); letter-spacing: 0; }
+[data-skin="pixel"] :is(.card, .gh-box, .lv-host, .modal-content) { border: 3px solid var(--border-strong); box-shadow: 0 4px 0 rgb(0 0 0 / 0.45); }
+[data-skin="pixel"] .btn:not(.btn-ghost) { border: none; font-weight: 700; margin: 3px; box-shadow: 0 -3px 0 0 #0b0d22, 0 3px 0 0 #0b0d22, -3px 0 0 0 #0b0d22, 3px 0 0 0 #0b0d22, inset -3px -3px 0 rgb(0 0 0 / 0.28); }
+[data-skin="pixel"] .btn:not(.btn-ghost):active:not(:disabled) { box-shadow: 0 -3px 0 0 #0b0d22, 0 3px 0 0 #0b0d22, -3px 0 0 0 #0b0d22, 3px 0 0 0 #0b0d22, inset 3px 3px 0 rgb(0 0 0 / 0.28); }
+[data-skin="pixel"] .form-input { border: 2px solid var(--border-strong); }
+[data-skin="pixel"] .nav-item.active { box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* Shapes above replace the focus ring, so draw it as an outline instead */
+[data-skin] .btn:focus-visible { outline: 3px solid var(--text-main); outline-offset: 2px; clip-path: none; }

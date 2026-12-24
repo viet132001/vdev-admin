@@ -47,12 +47,12 @@ const LIGHT: Row[] = [
   ['kanagawa-lotus', 'Kanagawa Lotus', 'e5ddb0 f2ecbc e5ddb0 dcd5ac d5cea3 545464 716e61 4d699b 4d699b 6f894e 836f4a c84053 624c83'],
 ];
 
-const read = (dark: boolean) => ([id, name, colors]: Row): Palette => {
+export const toPalette = (dark: boolean) => ([id, name, colors]: Row): Palette => {
   const [app, card, sidebar, hover, border, text, muted, accent, link, green, yellow, red, purple] = colors.split(' ').map((c) => `#${c}`);
   return { id, name, dark, app, card, sidebar, hover, border, text, muted, accent, link, green, yellow, red, purple };
 };
 
-export const PALETTES: Palette[] = [...DARK.map(read(true)), ...LIGHT.map(read(false))];
+export const PALETTES: Palette[] = [...DARK.map(toPalette(true)), ...LIGHT.map(toPalette(false))];
 
 /** Quick accent colours, usable with every palette. */
 export const ACCENTS: { name: string; color: string }[] = [
