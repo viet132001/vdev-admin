@@ -9,8 +9,8 @@ const PICTURES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const VIDEOS = ['video/mp4', 'video/webm'];
 export const OWN_TYPES = [...PICTURES, ...VIDEOS];
 
-/** theme: picture of the chosen look · pic: a bundled picture (id) · own: the user's file · none: plain colour */
-export interface Scene { source: 'theme' | 'pic' | 'own' | 'none'; id?: string; show: number; motion: boolean }
+/** theme: background of the chosen look · pic: a bundled picture (id) · fx: a moving background (id) · own: the user's file · none: plain colour */
+export interface Scene { source: 'theme' | 'pic' | 'fx' | 'own' | 'none'; id?: string; show: number; motion: boolean }
 
 /** `still` stands in for a moving file while motion is off */
 export interface OwnMedia { file: Blob; still?: Blob }
@@ -23,7 +23,7 @@ export const readScene = (): Scene => {
   try {
     const { source, id, show, motion } = JSON.parse(localStorage.getItem(KEY) || '{}');
     return {
-      source: ['theme', 'pic', 'own', 'none'].includes(source) ? source : fallback.source,
+      source: ['theme', 'pic', 'fx', 'own', 'none'].includes(source) ? source : fallback.source,
       id: typeof id === 'string' ? id : undefined,
       show: Number.isFinite(show) ? Math.min(MAX_SHOW, Math.max(10, show)) : fallback.show,
       motion: typeof motion === 'boolean' ? motion : fallback.motion,
