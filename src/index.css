@@ -2051,7 +2051,9 @@ button.gh-label:hover { color: var(--text-main); border-color: var(--text-muted)
 .lv-more { align-self: center; }
 .lv-hosts { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
 .lv-host { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background-color: var(--bg-card); padding: 12px; }
-.lv-meter { display: grid; grid-template-columns: 32px minmax(0, 1fr) 40px; gap: 8px; align-items: center; font-size: 0.75rem; color: var(--text-muted); }
+.lv-meter { display: grid; grid-template-columns: 92px minmax(0, 1fr) 40px; gap: 8px; align-items: center; font-size: 0.75rem; color: var(--text-muted); }
+.lv-meter-label { display: flex; flex-direction: column; line-height: 1.35; }
+.lv-meter-label small { font-size: 0.8rem; font-weight: 600; color: var(--text-main); white-space: nowrap; }
 .lv-meter b { text-align: right; color: var(--text-main); font-size: 0.85rem; }
 .lv-meter.error b { color: var(--danger); }
 .lv-meter.warn b { color: var(--warning); }
@@ -2061,6 +2063,7 @@ button.gh-label:hover { color: var(--text-main); border-color: var(--text-muted)
 .lv-meter.warn polyline { stroke: var(--warning); }
 .lv-containers { font-size: 0.75rem; color: var(--text-muted); }
 .lv-containers > div { display: flex; justify-content: space-between; gap: 8px; }
+.lv-containers span:last-child { white-space: nowrap; }
 .lv-containers span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 760px) {
   .lv-row { grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 2px; }

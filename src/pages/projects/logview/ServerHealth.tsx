@@ -13,6 +13,20 @@ const tone = (value: number) => (value >= 90 ? 'error' : value >= 75 ? 'warn' : 
 const formatBytes = (bytes: number) =>
   bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`;
 
+// "1,8" / "125": one decimal only where it matters
+const gb = (bytes: number) => {
+  const value = bytes / 1024 ** 3;
+  return value.toLocaleString('vi-VN', { maximumFractionDigits: value < 10 ? 1 : 0 });
+};
+
+/** What the machine has, next to how much of it is in use. Empty for hosts whose agent is too old to say. */
+const capacity = (host: any, key: 'cpu' | 'ram' | 'disk', percent?: number) => {
+  if (key === 'cpu') return host.cores ? `${host.cores} nhân` : '';
+  const total: number | undefined = key === 'ram' ? host.ramBytes : host.diskBytes;
+  if (!total) return '';
+  return percent === undefined ? `${gb(total)} GB` : `${gb((total * percent) / 100)} / ${gb(total)} GB`;
+};
+
 /** Line over 0–100 % */
 const Sparkline: React.FC<{ values: number[] }> = ({ values }) => (
   <svg className="lv-spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
@@ -58,7 +72,7 @@ export const ServerHealth: React.FC<{ base: string; minutes: number; ready: bool
             const now = values[values.length - 1];
             return (
               <div key={key} className={`lv-meter ${now === undefined ? '' : tone(now)}`}>
-                <span>{label}</span>
+                <span className="lv-meter-label">{label}<small>{capacity(h, key, now)}</small></span>
                 <Sparkline values={values} />
                 <b>{now === undefined ? '—' : `${Math.round(now)}%`}</b>
               </div>
