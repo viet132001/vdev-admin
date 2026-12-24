@@ -87,8 +87,9 @@ export const contrast = (a: string, b: string) => {
 };
 const readableOn = (bg: string) => (contrast('#ffffff', bg) >= contrast('#0b0b0f', bg) ? '#ffffff' : '#0b0b0f');
 
-/** CSS variables for a palette. Many themes have dim text, so colours are pushed towards white / black until readable. */
-export const paletteVars = (p: Palette, accent = p.accent): Record<string, string> => {
+/** CSS variables for a palette. Many themes have dim text, so colours are pushed towards white / black until readable.
+    `onPicture`: page text lies on a picture and needs more headroom. */
+export const paletteVars = (p: Palette, accent = p.accent, onPicture = false): Record<string, string> => {
   const backgrounds = [p.app, p.card, p.sidebar, p.hover];
   const legible = (color: string, min: number) => {
     let out = color;
@@ -121,8 +122,8 @@ export const paletteVars = (p: Palette, accent = p.accent): Record<string, strin
     '--bg-sidebar': p.sidebar,
     '--bg-subtle': mix(p.card, p.sidebar, 0.5),
     '--bg-hover': p.hover,
-    '--text-main': legible(p.text, 7),
-    '--text-muted': legible(p.muted, 4.5),
+    '--text-main': legible(p.text, onPicture ? 9 : 7),
+    '--text-muted': legible(p.muted, onPicture ? 7 : 4.5),
     '--border-color': p.border,
     '--border-strong': mix(p.border, p.text, 0.2),
   };

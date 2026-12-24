@@ -3,7 +3,7 @@ import { LogOut, X } from 'lucide-react';
 import { hasRole, useAuth } from '../context/AuthContext';
 import { api, getErrorMessage } from '../services/api';
 import { ThemeSwitch } from './ThemeToggle';
-import { SkinPicker } from './SkinPicker';
+import { CurrentTheme } from './ThemePicker';
 import { UserAvatar } from './UserAvatar';
 import { uploadAvatar } from '../services/avatar';
 
@@ -118,7 +118,7 @@ export const SettingsModal: React.FC<Props> = ({ onClose, onLogout }) => {
           <section>
             <div className="nav-section-label" style={{ padding: 0, marginBottom: 8 }}>Giao diện</div>
             <ThemeSwitch />
-            <SkinPicker />
+            <CurrentTheme />
           </section>
         </div>
         <div className="modal-footer" style={{ justifyContent: 'space-between' }}>

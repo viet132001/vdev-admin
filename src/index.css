@@ -363,21 +363,7 @@ input[type='checkbox'], input[type='radio'], input[type='range'], progress { acc
 }
 .pal-default[aria-pressed="true"], .pal-own.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .pal-own input { width: 18px; height: 18px; padding: 0; border: none; background: none; cursor: pointer; }
-.pal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
-.pal-card {
-  display: flex; flex-direction: column; gap: 8px; padding: 8px; text-align: left; cursor: pointer;
-  background: none; border: 1px solid var(--border-color); border-radius: var(--radius-md); color: var(--text-main); font-family: inherit;
-}
-.pal-card:hover { background-color: var(--bg-hover); }
-.pal-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.pal-card:focus-visible, .pal-accent:focus-visible, .pal-default:focus-visible, .pal-own:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-.pal-preview { display: flex; height: 64px; border: 1px solid; border-radius: 6px; overflow: hidden; }
-.pal-side { width: 22%; }
-.pal-body { flex: 1; display: flex; flex-direction: column; gap: 6px; margin: 6px; padding: 8px; border-radius: 4px; }
-.pal-body i { height: 5px; border-radius: 3px; }
-.pal-dots { display: flex; gap: 4px; margin-top: auto; }
-.pal-dots b { width: 9px; height: 9px; border-radius: 50%; }
-.pal-name { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.8125rem; font-weight: 500; }
+.pal-accent:focus-visible, .pal-default:focus-visible, .pal-own:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .theme-toggle-btn { width: 36px; height: 36px; border-radius: var(--radius-md); }
 .auth-theme-toggle { position: absolute; top: 16px; right: 16px; border: 1px solid var(--border-color); background-color: var(--bg-card); }
 
