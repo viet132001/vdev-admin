@@ -116,7 +116,7 @@ Chỉ ghi nhận yêu cầu và kết quả. VDEV **không** tự chạy pipelin
 
 | Method | Đường dẫn | Ai | Ghi chú |
 |---|---|---|---|
-| GET | `/deploys` | VIEWER+ | `{ pending[], history[], devops[], canRequest, canHandle, canAssignDevops }` |
+| GET | `/deploys` | VIEWER+ | `{ pending[], history[], devops[], canRequest, canHandle, canAssignDevops }`; `history` không gồm yêu cầu đã huỷ |
 | POST | `/repos/:repoId/deploys` | MEMBER+ | `{ prNumbers[], target: "staging"\|"main", note? }`; các PR của một lượt xin có chung `batchId` và `note`; tên nhánh, tiêu đề BE tự lấy từ GitHub |
 | PATCH | `/deploys/:deployId` | devops / người xin | `{ status }`: `DEPLOYED`, `REJECTED` (devops, ADMIN); `CANCELLED` (thêm người xin) |
 | POST | `/devops` | MANAGER+, ADMIN | `{ userIds[] }` thay toàn bộ danh sách devops |

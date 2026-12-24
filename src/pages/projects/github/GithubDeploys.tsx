@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { api, getErrorMessage } from '../../../services/api';
 import { useBusy } from '../../tasks/agent';
+import { ConfirmDialog, type ConfirmState } from '../../tasks/shared';
 import { Avatar } from '../shared';
 import { Loading, Pipeline } from './common';
 import { DeployRequestModal } from './DeployRequestModal';
@@ -17,8 +18,7 @@ const FIRST = 10;
 
 const RESULT: Record<string, { label: string; tone: string }> = {
   DEPLOYED: { label: 'Đã deploy', tone: 'badge-success' },
-  REJECTED: { label: 'Từ chối', tone: 'badge-danger' },
-  CANCELLED: { label: 'Đã huỷ', tone: '' }
+  REJECTED: { label: 'Từ chối', tone: 'badge-danger' }
 };
 
 const pickLine = (picks: Pick[]) => {
@@ -53,6 +53,17 @@ const Who: React.FC<{ name?: string | null; src?: string | null }> = ({ name, sr
   <span className="gh-person"><Avatar name={name} src={src} size={20} /> {name || 'Không rõ'}</span>
 );
 
+/** Ticks or clears a whole group; shows a dash when only part of it is ticked */
+const CheckAll: React.FC<{ label: string; all: number[]; value: number[]; onChange: (value: number[]) => void }> = ({ label, all, value, onChange }) => {
+  const count = all.filter((n) => value.includes(n)).length;
+  const full = count === all.length;
+  return (
+    <input type="checkbox" aria-label={label} title={full ? 'Bỏ chọn hết' : `Chọn hết ${all.length} PR`} checked={full}
+      ref={(el) => { if (el) el.indeterminate = count > 0 && !full; }}
+      onChange={() => onChange(full ? value.filter((n) => !all.includes(n)) : [...new Set([...value, ...all])])} />
+  );
+};
+
 const numbers = (list: number[]) => list.map((n) => `#${n}`).join(', ');
 
 const toggle = (n: number) => (list: number[]) => (list.includes(n) ? list.filter((x) => x !== n) : [...list, n]);
@@ -70,6 +81,7 @@ export const GithubDeploys: React.FC<{
   const [showCommands, setShowCommands] = useState(false);
   const [asking, setAsking] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const base = githubBase(project.id);
   const release = useGithub<any>(`${base}/repos/${repo.id}/release`, tick);
 
@@ -88,13 +100,17 @@ export const GithubDeploys: React.FC<{
   // Already in an open release PR: picking it again would conflict
   const pickable = waiting.filter((i) => !i.pendingIn);
   const selected = pickable.filter((i) => picked.includes(i.number));
-  const taken = queue.filter((d) => taking.includes(d.prNumber));
+  // Devops act on every request, everyone else only on their own
+  const isOwn = (d: any) => d.requestedBy?.id === userId;
+  const actionable = queue.filter((d) => data.canHandle || isOwn(d));
+  const taken = actionable.filter((d) => taking.includes(d.prNumber));
   const toPick = items.filter((i) => taking.includes(i.number) && queued.has(i.number) && !i.pendingIn);
   const picking = new Set(toPick.map((i) => i.number));
   const missed = [...new Set<number>(toPick.flatMap((i) => i.dependsOn || []))].filter((n) => !picking.has(n));
   const noCommand = taken.filter((d) => !picking.has(d.prNumber)).map((d) => d.prNumber);
   const devops = project.members.filter((m: any) => data.devops.includes(m.userId));
-  const history = data.history.filter((d: any) => d.repoId === repo.id);
+  // A withdrawn request never deployed anything: listing it only buries the real ones
+  const history = data.history.filter((d: any) => d.repoId === repo.id && d.status !== 'CANCELLED');
 
   // person → their requests → the PRs of each request
   const people: { user: any; requests: any[][] }[] = [];
@@ -126,6 +142,18 @@ export const GithubDeploys: React.FC<{
       onChanged();
       if (failed.length) alert(failed.join('\n'));
     });
+
+  const turnDown = (rows: any[]) => {
+    const own = rows.every(isOwn);
+    const status = own ? 'CANCELLED' : 'REJECTED';
+    if (rows.length === 1) return handle(rows, status);
+    setConfirm({
+      title: own ? `Huỷ ${rows.length} yêu cầu?` : `Từ chối ${rows.length} yêu cầu?`,
+      message: own ? 'Các PR này trở lại danh sách chưa lên, xin lại lúc nào cũng được.' : 'Người xin phải gửi lại nếu vẫn muốn đưa lên.',
+      confirmLabel: own ? 'Huỷ yêu cầu' : 'Từ chối',
+      action: () => handle(rows, status)
+    });
+  };
 
   const toggleDevops = (id: string) =>
     run('devops', async () => {
@@ -171,22 +199,23 @@ export const GithubDeploys: React.FC<{
       {tab !== 'backports' && (
         <div className="gh-box">
           <div className="gh-box-head">
-            <b>{taken.length ? `Đã chọn ${taken.length}` : <>Đang xin deploy <span className="gh-count">{people.length} người</span></>}</b>
-            {data.canHandle && queue.length > 0 && (
+            <b className="gh-all">
+              {actionable.length > 0 && <CheckAll label="Chọn hết yêu cầu" all={actionable.map((d) => d.prNumber)} value={taking} onChange={setTaking} />}
+              {taken.length ? `Đã chọn ${taken.length}/${actionable.length}` : <>Đang xin deploy <span className="gh-count">{people.length} người</span></>}
+            </b>
+            {taken.length > 0 && (
               <div className="gh-menus">
-                {taken.length > 0 ? (
+                <button type="button" className="btn btn-ghost btn-sm" disabled={busy === 'handle'} onClick={() => turnDown(taken)}>{taken.every(isOwn) ? 'Huỷ yêu cầu' : 'Từ chối'}</button>
+                {data.canHandle && (
                   <>
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setTaking([]); setShowCommands(false); }}>Bỏ chọn</button>
                     <button type="button" className="btn btn-ghost btn-sm" aria-expanded={showCommands} disabled={!release.data} onClick={() => setShowCommands(!showCommands)}>Lệnh cherry-pick</button>
                     <button type="button" className="btn btn-primary btn-sm" disabled={busy === 'handle'} onClick={() => handle(taken, 'DEPLOYED')}>Đã deploy</button>
                   </>
-                ) : (
-                  <button type="button" className="gh-mine" onClick={() => setTaking(queue.map((d) => d.prNumber))}>Chọn hết</button>
                 )}
               </div>
             )}
           </div>
-          {showCommands && taken.length > 0 && release.data && (
+          {showCommands && data.canHandle && taken.length > 0 && release.data && (
             <>
               {missed.length > 0 && <div className="gh-commands gh-warn">Còn thiếu {numbers(missed)}: sửa chung module và merge trước, bỏ sót dễ bị conflict.</div>}
               {noCommand.length > 0 && <div className="gh-commands gh-warn">Lệnh không gồm {numbers(noCommand)}: chưa merge vào {repo.devBranch}, đã có trên {branch} hoặc đang nằm trong PR release khác.</div>}
@@ -200,6 +229,9 @@ export const GithubDeploys: React.FC<{
           {people.map(({ user, requests }) => (
             <details key={user?.id || '?'} className="gh-asker" open>
               <summary>
+                {(data.canHandle || user?.id === userId) && (
+                  <CheckAll label={`Chọn hết của ${user?.fullName || 'người này'}`} all={requests.flat().map((d) => d.prNumber)} value={taking} onChange={setTaking} />
+                )}
                 <Avatar name={user?.fullName} src={photoOf(user)} size={28} />
                 <b>{user?.fullName || 'Không rõ'}</b>
                 <span className="gh-count">{requests.flat().length} PR</span>
@@ -212,14 +244,14 @@ export const GithubDeploys: React.FC<{
                     const known = items.some((i) => i.number === d.prNumber);
                     return (
                       <div key={d.id} className="gh-request-pr">
-                        {data.canHandle && (
+                        {(data.canHandle || isOwn(d)) && (
                           <input type="checkbox" aria-label={`Chọn #${d.prNumber}`} checked={taking.includes(d.prNumber)} onChange={() => setTaking(toggle(d.prNumber))} />
                         )}
                         <a className="gh-title" title={d.branch} href={d.url} target="_blank" rel="noreferrer">{d.title} <span>#{d.prNumber}</span></a>
                         {known && <Pipeline branches={branches} env={env} waiting={[tab]} />}
-                        {user?.id === userId
-                          ? <button type="button" className="gh-mine" disabled={busy === 'handle'} onClick={() => handle([d], 'CANCELLED')}>Huỷ</button>
-                          : data.canHandle && <button type="button" className="gh-mine" disabled={busy === 'handle'} onClick={() => handle([d], 'REJECTED')}>Từ chối</button>}
+                        {(data.canHandle || isOwn(d)) && (
+                          <button type="button" className="gh-mine" disabled={busy === 'handle'} onClick={() => turnDown([d])}>{isOwn(d) ? 'Huỷ' : 'Từ chối'}</button>
+                        )}
                       </div>
                     );
                   })}
@@ -254,10 +286,7 @@ export const GithubDeploys: React.FC<{
           <div className="gh-box-head gh-sticky">
             <b className="gh-all">
               {data.canRequest && pickable.length > 0 && (
-                <input type="checkbox" aria-label="Chọn hết" title={selected.length === pickable.length ? 'Bỏ chọn hết' : `Chọn hết ${pickable.length} PR`}
-                  checked={selected.length === pickable.length}
-                  ref={(el) => { if (el) el.indeterminate = selected.length > 0 && selected.length < pickable.length; }}
-                  onChange={() => setPicked(selected.length === pickable.length ? [] : pickable.map((i) => i.number))} />
+                <CheckAll label="Chọn hết" all={pickable.map((i) => i.number)} value={picked} onChange={setPicked} />
               )}
               {selected.length ? `Đã chọn ${selected.length}/${pickable.length}` : <>Chưa lên {branch} <span className="gh-count">{waiting.length}</span></>}
             </b>
@@ -329,6 +358,7 @@ export const GithubDeploys: React.FC<{
       )}
       <p className="gh-hint">Trạng thái đọc từ commit trên GitHub. Có trên {repo.stagingBranch} nghĩa là sẵn sàng cho UAT, máy UAT cập nhật khi người deploy chạy.</p>
 
+      <ConfirmDialog state={confirm} onClose={() => setConfirm(null)} />
       {asking && tab !== 'backports' && (
         <DeployRequestModal projectId={project.id} repo={repo} target={tab} onClose={() => setAsking(false)}
           pulls={selected.map((i) => ({ number: i.number, title: i.title, url: i.url, modules: i.modules || [], dependsOn: i.dependsOn || [], onStaging: tab === 'main' }))}
