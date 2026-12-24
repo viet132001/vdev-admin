@@ -1,15 +1,20 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { PALETTES, paletteVars, type Palette } from '../theme/palettes';
-import { SKINS } from '../theme/skins';
-import { loadOwnImage, readScene, saveOwnImage, storeScene, type Scene } from '../theme/scene';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { SceneLayer, type Backdrop } from '../components/SceneLayer';
+import { PALETTES, paletteVars } from '../theme/palettes';
+import { mottoOf, type Look } from '../theme/looks';
+import { BADGES, SCENES } from '../theme/scenes';
+import { loadOwnMedia, readScene, saveOwnMedia, storeScene, type OwnMedia, type Scene } from '../theme/scene';
 
 export type ThemePref = 'light' | 'dark' | 'system' | 'custom';
-export interface CustomTheme { id: string; accent?: string }
+/** The whole look is stored, not only its id: the library (400 themes) then loads only with the popup */
+export interface CustomTheme { look: Look; accent?: string }
 type Resolved = 'light' | 'dark';
 
 const STORAGE_KEY = 'vdev_theme';
 const CUSTOM_KEY = 'vdev_palette';
-const LOOKS: Palette[] = [...SKINS, ...PALETTES];
+const HEX = /^#[0-9a-f]{6}$/i;
+const COLORS = ['app', 'card', 'sidebar', 'hover', 'border', 'text', 'muted', 'accent', 'link', 'green', 'yellow', 'red', 'purple'] as const;
+const fromPalette = (id?: string): Look => ({ ...(PALETTES.find((p) => p.id === id) || PALETTES[0]), category: 'code', source: 'official' });
 const media = () => window.matchMedia('(prefers-color-scheme: dark)');
 
 const readPref = (): ThemePref => {
@@ -22,19 +27,16 @@ const readPref = (): ThemePref => {
 
 const readCustom = (): CustomTheme => {
   try {
-    const { id, accent } = JSON.parse(localStorage.getItem(CUSTOM_KEY) || '{}');
-    if (LOOKS.some((p) => p.id === id)) {
-      return { id, accent: /^#[0-9a-f]{6}$/i.test(accent) ? accent : undefined };
-    }
+    const { id, look, accent } = JSON.parse(localStorage.getItem(CUSTOM_KEY) || '{}');
+    const valid = look && typeof look.name === 'string' && COLORS.every((c) => HEX.test(look[c]));
+    // Older versions stored only the palette id
+    return { look: valid ? look : fromPalette(id), accent: HEX.test(accent) ? accent : undefined };
   } catch { /* storage blocked or broken value: use the first palette */ }
-  return { id: PALETTES[0].id };
+  return { look: fromPalette() };
 };
 
-export const paletteOf = (custom: CustomTheme) => LOOKS.find((p) => p.id === custom.id) || PALETTES[0];
-const skinOf = (custom: CustomTheme) => SKINS.find((s) => s.id === custom.id)?.id;
-
 const resolve = (pref: ThemePref, custom: CustomTheme): Resolved => {
-  if (pref === 'custom') return paletteOf(custom).dark ? 'dark' : 'light';
+  if (pref === 'custom') return custom.look.dark ? 'dark' : 'light';
   return pref === 'system' ? (media().matches ? 'dark' : 'light') : pref;
 };
 
@@ -49,15 +51,21 @@ const apply = (theme: Resolved, custom?: CustomTheme) => {
     delete root.dataset.skin;
     return;
   }
-  const palette = paletteOf(custom);
-  const vars = paletteVars(palette, custom.accent);
-  const skin = skinOf(custom);
-  root.dataset.palette = palette.id;
+  const { look } = custom;
+  const vars = paletteVars(look, custom.accent, !!look.scene);
+  const motto = mottoOf(look);
+  if (motto) vars['--motto'] = JSON.stringify(motto);
+  // A look with a picture but no shape of its own still shows its badge and signature
+  const skin = look.shape || (look.scene ? 'plain' : undefined);
+  root.dataset.palette = look.id;
   if (skin) root.dataset.skin = skin;
   else delete root.dataset.skin;
   for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value);
+  // Not stored with vars: the file name changes with every build
+  const badge = look.badge && BADGES[look.badge];
+  if (badge) root.style.setProperty('--badge', `url("${badge}")`);
   // Keep the computed values too, so index.html can paint them before the app loads
-  try { localStorage.setItem(CUSTOM_KEY, JSON.stringify({ ...custom, skin, theme, vars })); } catch { /* ignore */ }
+  try { localStorage.setItem(CUSTOM_KEY, JSON.stringify({ ...custom, id: look.id, skin, theme, vars })); } catch { /* ignore */ }
 };
 
 interface ThemeCtx {
@@ -65,16 +73,18 @@ interface ThemeCtx {
   resolved: Resolved;
   setTheme: (t: ThemePref) => void;
   custom: CustomTheme;
-  /** Pick a palette / accent and switch to the custom theme */
+  /** Pick a look / accent and switch to the custom theme */
   setCustom: (c: CustomTheme) => void;
-  /** Id of the full look in use, if any */
-  skin?: string;
+  /** Look in use, unless the user is on Sáng / Tối / Hệ thống */
+  look?: Look;
   scene: Scene;
   setScene: (s: Scene) => void;
-  /** Object URL of the user's own picture */
-  ownImage?: string;
-  /** Stores the picture in this browser and shows it; throws with a readable message */
-  uploadImage: (file: File) => Promise<void>;
+  /** What is behind the page right now */
+  backdrop: Backdrop;
+  /** The user's own picture or video */
+  own?: { url: string; still?: string; video: boolean };
+  /** Stores the file in this browser and shows it; throws with a readable message */
+  uploadOwn: (file: File) => Promise<void>;
 }
 
 const ThemeContext = createContext<ThemeCtx | null>(null);
@@ -97,26 +107,41 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [theme, custom]);
 
   const [scene, setSceneState] = useState<Scene>(readScene);
-  const [ownBlob, setOwnBlob] = useState<Blob>();
-  const [ownImage, setOwnImage] = useState<string>();
+  const [ownMedia, setOwnMedia] = useState<OwnMedia>();
+  const [own, setOwn] = useState<ThemeCtx['own']>();
+  const look = theme === 'custom' ? custom.look : undefined;
 
-  useEffect(() => { loadOwnImage().then((blob) => { if (blob) setOwnBlob((current) => current || blob); }); }, []);
+  useEffect(() => { loadOwnMedia().then((m) => { if (m) setOwnMedia((current) => current || m); }); }, []);
   useEffect(() => {
-    if (!ownBlob) return;
-    const url = URL.createObjectURL(ownBlob);
-    setOwnImage(url);
-    return () => URL.revokeObjectURL(url);
-  }, [ownBlob]);
+    if (!ownMedia) return;
+    const url = URL.createObjectURL(ownMedia.file);
+    const still = ownMedia.still && URL.createObjectURL(ownMedia.still);
+    setOwn({ url, still, video: ownMedia.file.type.startsWith('video/') });
+    return () => { URL.revokeObjectURL(url); if (still) URL.revokeObjectURL(still); };
+  }, [ownMedia]);
+
+  const backdrop = useMemo<Backdrop>(() => {
+    if (scene.source === 'none') return {};
+    if (scene.source === 'own' && own) {
+      if (own.video) return { video: own.url, loop: true };
+      return { image: (!scene.motion && own.still) || own.url };
+    }
+    const picked = scene.source === 'pic' ? SCENES.find((s) => s.id === scene.id) : undefined;
+    const picture = picked || SCENES.find((s) => s.id === look?.scene);
+    // One moving thing at a time
+    return { image: picture?.image, video: picture?.video, loop: picture?.loop, effect: picture?.video ? undefined : look?.effect };
+  }, [scene.source, scene.id, scene.motion, own, look]);
+
   useEffect(() => {
     const { body } = document;
-    body.dataset.scene = scene.source === 'own' && !ownImage ? 'theme' : scene.source;
-    body.style.setProperty('--scene-show', String(scene.show / 100));
-    if (ownImage) body.style.setProperty('--own-image', `url("${ownImage}")`);
-  }, [scene, ownImage]);
+    if (backdrop.image || backdrop.video) body.dataset.scene = 'on';
+    else delete body.dataset.scene;
+    body.style.setProperty('--scene', backdrop.image ? `url("${backdrop.image}")` : 'none');
+  }, [backdrop]);
 
   const setScene = useCallback((s: Scene) => { setSceneState(s); storeScene(s); }, []);
-  const uploadImage = useCallback(async (file: File) => {
-    setOwnBlob(await saveOwnImage(file));
+  const uploadOwn = useCallback(async (file: File) => {
+    setOwnMedia(await saveOwnMedia(file));
     setScene({ ...readScene(), source: 'own' });
   }, [setScene]);
 
@@ -130,7 +155,14 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setTheme('custom');
   }, [setTheme]);
 
-  return <ThemeContext.Provider value={{ theme, resolved, setTheme, custom, setCustom, skin: theme === 'custom' ? skinOf(custom) : undefined, scene, setScene, ownImage, uploadImage }}>{children}</ThemeContext.Provider>;
+  const accent = look ? custom.accent || look.accent : '#ffffff';
+  const hasBackdrop = !!(backdrop.image || backdrop.video || backdrop.effect);
+  return (
+    <ThemeContext.Provider value={{ theme, resolved, setTheme, custom, setCustom, look, scene, setScene, backdrop, own, uploadOwn }}>
+      {hasBackdrop && <SceneLayer backdrop={backdrop} show={scene.show} motion={scene.motion} accent={accent} />}
+      {children}
+    </ThemeContext.Provider>
+  );
 };
 
 export const useTheme = (): ThemeCtx => {

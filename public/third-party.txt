@@ -1,0 +1,102 @@
+VDEV theme library: third-party notices
+Pictures were resized and compressed, videos were re-encoded, colours were adjusted for readable contrast.
+Theme names belong to their owners; VDEV is not affiliated with them.
+
+== MIT License: colours and theme names ==
+Doki Theme, https://github.com/doki-theme/doki-master-theme
+  Copyright (c) 2022 Alex Simons
+Gogh, https://github.com/Gogh-Co/Gogh
+  Copyright (c) 2024 Gogh
+daisyUI, https://github.com/saadeghi/daisyui
+  Copyright (c) 2020 Pouya Saadeghi
+
+== MIT License: icons and animated effects ==
+Fluent Emoji, https://github.com/microsoft/fluentui-emoji
+  Copyright (c) Microsoft Corporation.
+tsParticles, https://github.com/tsparticles/tsparticles
+  Copyright (c) 2020 Matteo Bruni
+
+== MIT License: Omarchy themes (colours, and pictures unless listed under CC BY 4.0) ==
+https://github.com/Deoxizn/omarchy-nyarch-theme
+  Copyright (c) 2026 Deoxizn
+https://github.com/toddvasquez/omarchy-cherry-blossom-night-theme
+  Copyright (c) 2026 ToddV
+https://github.com/toddvasquez/omarchy-cherry-blossom-day-theme
+  Copyright (c) 2026 ToddV
+https://github.com/abdulhafeef/omarchy-tsukiyo-theme
+  Copyright (c) 2026 Tsukiyo contributors
+https://github.com/AsemHub/omarchy-clawmarchy-theme
+  Copyright (c) 2026 AsemHub
+https://github.com/erikrjohansson/omarchy-cumulus-theme
+  Copyright (c) 2026 Erik Johansson
+https://github.com/simoz/omarchy-outpost-theme
+  Copyright (c) 2026 Simone Merli
+https://github.com/fsrodrig/omarchy-japan-autumn-theme
+  Copyright (c) 2026 Federico Rodriguez
+https://github.com/dhh/omarchy-jade-horse-theme
+  Copyright (c) 2026 David Heinemeier Hansson
+https://github.com/jocahdj/omarchy-arcade-dusk-theme
+  Copyright (c) 2026 jocahdj
+https://github.com/0xQuan93/omarchy-sync-01-theme
+  Copyright (c) 2026 Quan
+https://github.com/janooh37-hue/omarchy-bellerophon-theme
+  Copyright (c) 2026 Ahmed Al Ali
+https://github.com/bjarneo/omarchy-narnia-theme
+  Copyright (c) 2026 bjarneo
+https://github.com/leaflessbranch/omarchy-abyssal-cartographer-theme
+  Copyright (c) 2026 Eddie (leaflessbranch)
+https://github.com/BVisagie/omarchy-matrix-theme
+  Copyright (c) 2026 Bernard Visagie
+https://github.com/bjarneo/omarchy-hakr-theme
+  Copyright (c) 2026 Hakr contributors
+https://github.com/StaleUser0101/omarchy-toxic-undead-theme
+  Copyright (c) 2026 StaleUser0101 and Toxic Undead contributors
+https://github.com/nico-m-dev/omarchy-zomarchy-theme
+  Copyright (c) 2026 nico-m-dev
+https://github.com/OldJobobo/omarchy-the-last-inch-theme
+  Copyright (c) 2026 OldJobobo
+https://github.com/DankCoder8360/omarchy-violet-oni-theme
+  Copyright (c) 2026 Violet Oni contributors
+https://github.com/ventu/omarchy-wasteland-theme
+  Copyright (c) 2026 Matt Volz
+https://github.com/moderncanvas/omarchy-tannenbaum-theme
+  Copyright (c) 2026 Jeremy
+https://github.com/abaidan/omarchy-weyland-yutani-theme
+  Copyright (c) 2026 Alex Baidan
+https://github.com/sortofcoding/omarchy-nostromo-theme
+  Copyright (c) 2026 sortofcoding
+https://github.com/mmilei/omarchy-unit-eva-001-theme
+  Copyright (c) 2026 mmilei
+https://github.com/bjarneo/omarchy-tokyo-night-v2-theme
+  Copyright (c) 2026 bjarneo
+https://github.com/Pierre-Aoki/omarchy-netrunner-theme
+  Copyright (c) 2026 Pierre-Aoki
+https://github.com/SilverWulf212/omarchy-afterburn-theme
+  Copyright (c) 2026 SilverWulf
+https://github.com/erikrjohansson/omarchy-norrsken-theme
+  Copyright (c) 2026 Erik Johansson
+
+== Creative Commons Attribution 4.0 (pictures only) ==
+https://creativecommons.org/licenses/by/4.0/
+https://github.com/abdulhafeef/omarchy-tsukiyo-theme: The Forgotten Forest, The Silent Samurai, Neo Midnight, Lunar Arcana by abdulhafeef (resized)
+https://github.com/StaleUser0101/omarchy-toxic-undead-theme: Toxic Ruin by StaleUser0101 (resized)
+https://github.com/leaflessbranch/omarchy-abyssal-cartographer-theme: Thermal Plain by leaflessbranch (resized)
+
+== MIT License text ==
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
