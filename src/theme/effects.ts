@@ -1,52 +1,38 @@
-import type { Container, ISourceOptions } from '@tsparticles/engine';
+import type { VantaEffect, VantaOptions } from 'vanta';
 
-export type Effect = 'snow' | 'stars' | 'fireflies' | 'embers';
+export type Effect = 'waves' | 'fog' | 'birds' | 'net' | 'clouds' | 'halo' | 'cells' | 'globe';
+/** Colours the background is painted with */
+export interface Tones { background: string; accent: string; second: string }
 
-const OPTIONS: Record<Effect, (accent: string) => ISourceOptions['particles']> = {
-  snow: () => ({
-    number: { value: 70 },
-    paint: { fill: { color: { value: '#ffffff' }, enable: true } },
-    opacity: { value: { min: 0.25, max: 0.7 } },
-    size: { value: { min: 1, max: 4 } },
-    move: { enable: true, direction: 'bottom', outModes: 'out', speed: { min: 0.4, max: 1.4 } },
-  }),
-  stars: (accent) => ({
-    number: { value: 70 },
-    paint: { fill: { color: { value: ['#ffffff', accent] }, enable: true } },
-    opacity: { value: { min: 0.1, max: 0.8 }, animation: { enable: true, speed: 0.5 } },
-    size: { value: { min: 0.6, max: 2 } },
-    move: { enable: true, direction: 'none', outModes: 'out', speed: 0.12 },
-  }),
-  fireflies: (accent) => ({
-    number: { value: 26 },
-    paint: { fill: { color: { value: ['#ffe9a8', accent] }, enable: true } },
-    opacity: { value: { min: 0, max: 0.8 }, animation: { enable: true, speed: 0.7 } },
-    size: { value: { min: 1, max: 3 } },
-    move: { enable: true, direction: 'none', random: true, outModes: 'out', speed: 0.5 },
-  }),
-  embers: (accent) => ({
-    number: { value: 36 },
-    paint: { fill: { color: { value: ['#ff9b3d', '#ff5b2e', accent] }, enable: true } },
-    opacity: { value: { min: 0.1, max: 0.8 }, animation: { enable: true, speed: 1 } },
-    size: { value: { min: 0.8, max: 2.6 } },
-    move: { enable: true, direction: 'top', random: true, outModes: 'out', speed: { min: 0.4, max: 1.3 } },
-  }),
+const num = (hex: string) => parseInt(hex.slice(1), 16);
+const mix = (a: string, b: string, t: number) => [16, 8, 0].reduce((out, bit) => {
+  const [x, y] = [a, b].map((c) => (num(c) >> bit) & 255);
+  return out | (Math.round(x + (y - x) * t) << bit);
+}, 0);
+
+type Start = (options: VantaOptions) => VantaEffect;
+type Load = () => Promise<{ default: Start | { default: Start } }>;
+interface Kind { name: string; load: Load; options: (t: Tones) => Record<string, unknown> }
+
+/** Vanta.js backgrounds in the theme's own colours. Each file is downloaded only when it is used. */
+export const EFFECTS: Record<Effect, Kind> = {
+  waves: { name: 'Sóng', load: () => import('vanta/dist/vanta.waves.min'), options: (t) => ({ color: mix(t.background, t.accent, 0.45), shininess: 40, waveHeight: 14, waveSpeed: 0.5, zoom: 0.85 }) },
+  fog: { name: 'Sương', load: () => import('vanta/dist/vanta.fog.min'), options: (t) => ({ baseColor: num(t.background), lowlightColor: mix(t.background, t.second, 0.45), midtoneColor: mix(t.background, t.accent, 0.6), highlightColor: num(t.accent), blurFactor: 0.6, speed: 0.7, zoom: 0.7 }) },
+  birds: { name: 'Đàn chim', load: () => import('vanta/dist/vanta.birds.min'), options: (t) => ({ backgroundColor: num(t.background), color1: num(t.accent), color2: num(t.second), birdSize: 1.3, quantity: 3, speedLimit: 3, separation: 50 }) },
+  net: { name: 'Mạng lưới', load: () => import('vanta/dist/vanta.net.min'), options: (t) => ({ backgroundColor: num(t.background), color: num(t.accent), points: 9, maxDistance: 22, spacing: 18 }) },
+  clouds: { name: 'Mây', load: () => import('vanta/dist/vanta.clouds.min'), options: (t) => ({ backgroundColor: num(t.background), skyColor: mix(t.background, t.accent, 0.55), cloudColor: mix(t.background, '#ffffff', 0.7), cloudShadowColor: mix(t.background, t.second, 0.5), sunColor: num(t.accent), sunGlareColor: num(t.accent), sunlightColor: num(t.second), speed: 0.6 }) },
+  halo: { name: 'Hào quang', load: () => import('vanta/dist/vanta.halo.min'), options: (t) => ({ backgroundColor: num(t.background), baseColor: mix(t.background, t.accent, 0.7), amplitudeFactor: 1.2, size: 1.4 }) },
+  cells: { name: 'Tế bào', load: () => import('vanta/dist/vanta.cells.min'), options: (t) => ({ color1: mix(t.background, t.accent, 0.25), color2: num(t.accent), size: 2, speed: 0.8 }) },
+  globe: { name: 'Địa cầu', load: () => import('vanta/dist/vanta.globe.min'), options: (t) => ({ backgroundColor: num(t.background), color: num(t.accent), color2: num(t.second), size: 1.1 }) },
 };
+export const isEffect = (id?: string): id is Effect => !!id && Object.hasOwn(EFFECTS, id);
 
-const loadEngine = async () => {
-  const [{ tsParticles }, { loadBasic }] = await Promise.all([import('@tsparticles/engine'), import('@tsparticles/basic')]);
-  await loadBasic(tsParticles);
-  return tsParticles;
-};
-let engine: ReturnType<typeof loadEngine> | undefined;
-
-/** Loads tsParticles on first use, so people without an effect never download it */
-export const startEffect = async (element: HTMLElement, effect: Effect, accent: string): Promise<Container | undefined> => {
-  engine ??= loadEngine();
-  return (await engine).load({
-    id: `vdev-effect-${effect}`,
-    element,
-    // Background decoration: 30 fps is enough and keeps laptops quiet
-    options: { fullScreen: { enable: false }, fpsLimit: 30, detectRetina: false, pauseOnBlur: true, particles: OPTIONS[effect](accent) },
-  });
+/** Starts a background in `el`. three.js comes along only here, so people without one never download it. */
+export const startEffect = async (el: HTMLElement, effect: Effect, tones: Tones): Promise<VantaEffect> => {
+  const { load, options } = EFFECTS[effect];
+  const [THREE, vanta] = await Promise.all([import('three'), load()]);
+  // These files are UMD: the bundler may wrap the function in one more `default`
+  const start = typeof vanta.default === 'function' ? vanta.default : vanta.default.default;
+  // Half resolution: it is a soft background, and the graphics card has far less to draw
+  return start({ el, THREE, mouseControls: false, touchControls: false, gyroControls: false, minHeight: 200, minWidth: 200, scale: 2, scaleMobile: 3, ...options(tones) });
 };

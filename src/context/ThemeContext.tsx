@@ -1,12 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { SceneLayer, type Backdrop } from '../components/SceneLayer';
 import { PALETTES, paletteVars } from '../theme/palettes';
-import { mottoOf, type Look } from '../theme/looks';
-import { BADGES, SCENES } from '../theme/scenes';
+import { mottoOf, SOURCES, type Look } from '../theme/looks';
+import { SCENES } from '../theme/scenes';
+import { isEffect } from '../theme/effects';
 import { loadOwnMedia, readScene, saveOwnMedia, storeScene, type OwnMedia, type Scene } from '../theme/scene';
 
 export type ThemePref = 'light' | 'dark' | 'system' | 'custom';
-/** The whole look is stored, not only its id: the library (400 themes) then loads only with the popup */
+/** The whole look is stored, not only its id: the library (200 themes) then loads only with the popup */
 export interface CustomTheme { look: Look; accent?: string }
 type Resolved = 'light' | 'dark';
 
@@ -28,7 +29,8 @@ const readPref = (): ThemePref => {
 const readCustom = (): CustomTheme => {
   try {
     const { id, look, accent } = JSON.parse(localStorage.getItem(CUSTOM_KEY) || '{}');
-    const valid = look && typeof look.name === 'string' && COLORS.every((c) => HEX.test(look[c]));
+    // The source check also retires themes that were taken out of the library
+    const valid = look && typeof look.name === 'string' && Object.hasOwn(SOURCES, look.source) && COLORS.every((c) => HEX.test(look[c]));
     // Older versions stored only the palette id
     return { look: valid ? look : fromPalette(id), accent: HEX.test(accent) ? accent : undefined };
   } catch { /* storage blocked or broken value: use the first palette */ }
@@ -52,18 +54,15 @@ const apply = (theme: Resolved, custom?: CustomTheme) => {
     return;
   }
   const { look } = custom;
-  const vars = paletteVars(look, custom.accent, !!look.scene);
+  const vars = paletteVars(look, custom.accent, !!(look.scene || look.effect));
   const motto = mottoOf(look);
   if (motto) vars['--motto'] = JSON.stringify(motto);
-  // A look with a picture but no shape of its own still shows its badge and signature
-  const skin = look.shape || (look.scene ? 'plain' : undefined);
+  // A look with a background but no shape of its own still shows its signature
+  const skin = look.shape || (motto ? 'plain' : undefined);
   root.dataset.palette = look.id;
   if (skin) root.dataset.skin = skin;
   else delete root.dataset.skin;
   for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value);
-  // Not stored with vars: the file name changes with every build
-  const badge = look.badge && BADGES[look.badge];
-  if (badge) root.style.setProperty('--badge', `url("${badge}")`);
   // Keep the computed values too, so index.html can paint them before the app loads
   try { localStorage.setItem(CUSTOM_KEY, JSON.stringify({ ...custom, id: look.id, skin, theme, vars })); } catch { /* ignore */ }
 };
@@ -123,18 +122,19 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const backdrop = useMemo<Backdrop>(() => {
     if (scene.source === 'none') return {};
     if (scene.source === 'own' && own) {
-      if (own.video) return { video: own.url, loop: true };
+      if (own.video) return { video: own.url };
       return { image: (!scene.motion && own.still) || own.url };
     }
+    if (scene.source === 'fx' && isEffect(scene.id)) return { effect: scene.id };
     const picked = scene.source === 'pic' ? SCENES.find((s) => s.id === scene.id) : undefined;
     const picture = picked || SCENES.find((s) => s.id === look?.scene);
-    // One moving thing at a time
-    return { image: picture?.image, video: picture?.video, loop: picture?.loop, effect: picture?.video ? undefined : look?.effect };
+    if (picture) return { image: picture.image };
+    return isEffect(look?.effect) ? { effect: look.effect } : {};
   }, [scene.source, scene.id, scene.motion, own, look]);
 
   useEffect(() => {
     const { body } = document;
-    if (backdrop.image || backdrop.video) body.dataset.scene = 'on';
+    if (backdrop.image || backdrop.video || backdrop.effect) body.dataset.scene = 'on';
     else delete body.dataset.scene;
     body.style.setProperty('--scene', backdrop.image ? `url("${backdrop.image}")` : 'none');
   }, [backdrop]);
@@ -155,11 +155,12 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setTheme('custom');
   }, [setTheme]);
 
-  const accent = look ? custom.accent || look.accent : '#ffffff';
+  const plain = resolved === 'dark' ? { background: '#09090b', accent: '#a1a1aa', second: '#52525b' } : { background: '#fafafa', accent: '#71717a', second: '#d4d4d8' };
+  const tones = look ? { background: look.app, accent: custom.accent || look.accent, second: look.purple } : plain;
   const hasBackdrop = !!(backdrop.image || backdrop.video || backdrop.effect);
   return (
     <ThemeContext.Provider value={{ theme, resolved, setTheme, custom, setCustom, look, scene, setScene, backdrop, own, uploadOwn }}>
-      {hasBackdrop && <SceneLayer backdrop={backdrop} show={scene.show} motion={scene.motion} accent={accent} />}
+      {hasBackdrop && <SceneLayer backdrop={backdrop} show={scene.show} motion={scene.motion} tones={tones} />}
       {children}
     </ThemeContext.Provider>
   );

@@ -16,11 +16,11 @@ index.html, src/main.tsx      entry: render <App/>, import src/index.css
 src/App.tsx                   router (basename "/vdev-admin"), ProtectedRoute / GuestRoute, "/" → "/tasks"
 src/context/ThemeContext.tsx  ThemeProvider + useTheme(): Sáng / Tối / Hệ thống / Theme, lưu localStorage vdev_theme (theme đang chọn, cả bảng màu, ở vdev_palette), ghi <html data-theme data-skin>
 src/theme/palettes.ts         20 bộ màu lập trình + màu nhấn, paletteVars() đổi thành biến CSS và chỉnh cho đủ tương phản
-src/theme/library.ts          khoảng 400 theme giữ tên gốc từ GitHub (Doki Theme, Omarchy, Gogh, daisyUI), chia category; chỉ tải khi mở popup. Kiểu dữ liệu, category, nguồn ở looks.ts
-src/theme/scenes.ts + media/  hình, video nền và huy hiệu. Repo public: chỉ thêm hình có giấy phép cho dùng lại, không tự vẽ, không lấy hình nhân vật có bản quyền; thêm hình thì ghi tác giả vào public/third-party.txt
-src/theme/effects.ts          tuyết / sao / đom đóm / tàn lửa bằng tsParticles, chỉ tải khi theme cần; vẽ trong components/SceneLayer.tsx
-src/theme/skins.css           kiểu nút, khung theo [data-skin] (soft, neon, scrap, ink, mecha, pixel, plain) và giao diện popup components/ThemePicker.tsx
-src/theme/scene.ts            nền đang chọn: theo theme / hình có sẵn / ảnh, GIF, video của người dùng (chỉ nằm trong IndexedDB của trình duyệt, không gửi lên BE) / không hình; độ rõ tối đa 50% để chữ còn đọc được, tắt được chuyển động
+src/theme/library.ts          khoảng 220 theme nhiều người dùng, giữ tên gốc (Doki Theme, Gogh, daisyUI, 98.css, XP.css, NES.css, bộ màu chính thức), chia category; chỉ tải khi mở popup. Mỗi hình chỉ gán cho một theme. Kiểu dữ liệu, category, nguồn ở looks.ts
+src/theme/scenes.ts + media/  hình nền chính thức của Dracula, Rosé Pine, Pop!_OS, KDE, GNOME. Repo public: chỉ thêm hình có tác giả và giấy phép rõ ràng; không dùng hình AI, không tự vẽ, không lấy hình nhân vật có bản quyền; thêm hình thì ghi vào public/third-party.txt
+src/theme/effects.ts          nền động Vanta.js (three.js 0.134, bản mới hơn chưa thử) theo màu của theme, chỉ tải khi dùng; vẽ trong components/SceneLayer.tsx
+src/theme/skins.css           kiểu nút, khung theo [data-skin] (soft, neon, mecha, win98, xp, nes, plain) và giao diện popup components/ThemePicker.tsx
+src/theme/scene.ts            nền đang chọn: theo theme / hình có sẵn / nền động / ảnh, GIF, video của người dùng (chỉ nằm trong IndexedDB của trình duyệt, không gửi lên BE) / không hình; độ rõ tối đa 50% để chữ còn đọc được, tắt được chuyển động
 src/context/AuthContext.tsx   AuthProvider + useAuth(): login / register / logout / Google login, tải /api/auth/profile; hasRole(user, ...roles)
 src/services/api.ts           API client duy nhất: api.get/post/patch/delete, authFetch, getErrorMessage, cache, isNetworkError (không có mock: BE không chạy thì báo lỗi)
 src/components/               Layout.tsx (sidebar + mobile header), ThemeToggle.tsx (ThemeSwitch ở sidebar, ThemeToggleButton ở trang đăng nhập / header mobile), MoneyInput.tsx, GoogleLoginButton.tsx,

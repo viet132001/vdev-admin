@@ -4,7 +4,8 @@ import { Check, ImagePlus, Play, X } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { ACCENTS, paletteVars } from '../theme/palettes';
 import { CATEGORIES, SOURCES, type Category, type Look } from '../theme/looks';
-import { BADGES, SCENES } from '../theme/scenes';
+import { EFFECTS, type Effect } from '../theme/effects';
+import { SCENES } from '../theme/scenes';
 import { MAX_SHOW, OWN_TYPES } from '../theme/scene';
 import { getErrorMessage } from '../services/api';
 
@@ -19,15 +20,14 @@ const LookArt: React.FC<{ look: Look; accent?: string }> = ({ look, accent }) =>
   const v = useMemo(() => paletteVars(look, accent), [look, accent]);
   const picture = SCENES.find((s) => s.id === look.scene);
   return (
-    <span className="look-art" style={{ background: v['--bg-app'] }} aria-hidden="true">
+    <span className="look-art" style={{ background: !picture && look.effect ? `linear-gradient(135deg, ${v['--bg-app']} 25%, color-mix(in srgb, ${v['--accent']} 55%, ${v['--bg-app']}))` : v['--bg-app'] }} aria-hidden="true">
       {picture && <img src={picture.thumb} alt="" loading="lazy" />}
       <span className="look-panel" style={{ background: v['--bg-card'], borderColor: v['--border-color'] }}>
         <i style={{ width: '80%', background: v['--text-main'] }} />
         <i style={{ width: '50%', background: v['--text-muted'] }} />
         <span>{['--accent', '--link', '--success', '--danger'].map((k) => <b key={k} style={{ background: v[k] }} />)}</span>
       </span>
-      {look.badge && <img className="look-badge" src={BADGES[look.badge]} alt="" loading="lazy" />}
-      {picture?.video && <Moving />}
+      {!picture && look.effect && <Moving />}
     </span>
   );
 };
@@ -93,7 +93,7 @@ const Backgrounds: React.FC = () => {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const usingOwn = scene.source === 'own' && !!own;
-  const on = !!(backdrop.image || backdrop.video);
+  const on = !!(backdrop.image || backdrop.video || backdrop.effect);
 
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const picked = e.target.files?.[0];
@@ -107,7 +107,7 @@ const Backgrounds: React.FC = () => {
   return (
     <>
       <div className="look-filter" style={{ marginBottom: 0 }}>
-        {look?.scene && <button type="button" className="pal-default" aria-pressed={on && !usingOwn && scene.source !== 'pic'} onClick={() => setScene({ ...scene, source: 'theme' })}>Theo theme</button>}
+        {(look?.scene || look?.effect) && <button type="button" className="pal-default" aria-pressed={on && !usingOwn && scene.source !== 'pic' && scene.source !== 'fx'} onClick={() => setScene({ ...scene, source: 'theme' })}>Theo theme</button>}
         <button type="button" className="pal-default" aria-pressed={!on} onClick={() => setScene({ ...scene, source: 'none' })}>Không hình</button>
         {own && <button type="button" className="pal-default" aria-pressed={usingOwn} onClick={() => setScene({ ...scene, source: 'own' })}>Hình của tôi</button>}
         <button type="button" className="pal-default" disabled={saving} onClick={() => file.current?.click()}><ImagePlus size={15} /> {saving ? 'Đang xử lý...' : own ? 'Đổi hình của tôi' : 'Tải ảnh, GIF, video lên'}</button>
@@ -124,13 +124,20 @@ const Backgrounds: React.FC = () => {
         )}
         <label><input type="checkbox" checked={scene.motion} onChange={(e) => setScene({ ...scene, motion: e.target.checked })} /> Cho hình chuyển động</label>
       </div>
+      <h4 className="look-heading">Nền động</h4>
+      <div className="look-filter">
+        {(Object.keys(EFFECTS) as Effect[]).map((id) => (
+          <button key={id} type="button" className="pal-default" aria-pressed={backdrop.effect === id} onClick={() => setScene({ ...scene, source: 'fx', id, motion: true })}>{EFFECTS[id].name}</button>
+        ))}
+      </div>
+      <h4 className="look-heading">Hình có sẵn</h4>
       <div className="look-grid">
         {SCENES.map((s) => {
-          const active = on && !usingOwn && (scene.source === 'pic' ? scene.id === s.id : look?.scene === s.id);
+          const active = on && !usingOwn && backdrop.image === s.image;
           return (
-            <button key={s.id} type="button" className="look-card" aria-pressed={active} title={s.repo} onClick={() => setScene({ ...scene, source: 'pic', id: s.id })}>
-              <span className="look-art"><img src={s.thumb} alt="" loading="lazy" />{s.video && <Moving />}</span>
-              <span className="look-label"><span><b>{s.name}</b><small>{s.repo.split('/')[0]}</small></span>{active && <Check size={16} />}</span>
+            <button key={s.id} type="button" className="look-card" aria-pressed={active} onClick={() => setScene({ ...scene, source: 'pic', id: s.id })}>
+              <span className="look-art"><img src={s.thumb} alt="" loading="lazy" /></span>
+              <span className="look-label"><span><b>{s.name}</b><small>{s.author}</small></span>{active && <Check size={16} />}</span>
             </button>
           );
         })}
@@ -193,8 +200,8 @@ export const ThemePicker: React.FC<{ onClose: () => void; start?: Tab }> = ({ on
         <div className="modal-body" key={tab}>
           <Body />
           <p className="look-credit">
-            Theme và hình lấy từ các dự án nguồn mở trên GitHub: {Object.values(SOURCES).filter((s) => s.url).map((s) => <React.Fragment key={s.name}><a href={s.url} target="_blank" rel="noreferrer">{s.name}</a>, </React.Fragment>)}
-            <a href={`${import.meta.env.BASE_URL}third-party.txt`} target="_blank" rel="noreferrer">xem tác giả và giấy phép</a>.
+            Theme lấy từ các dự án nguồn mở nhiều người dùng: {Object.values(SOURCES).filter((s) => s.url).map((s) => <React.Fragment key={s.name}><a href={s.url} target="_blank" rel="noreferrer">{s.name}</a>, </React.Fragment>)}
+            <a href={`${import.meta.env.BASE_URL}third-party.txt`} target="_blank" rel="noreferrer">tác giả hình và giấy phép</a>.
           </p>
         </div>
       </div>
