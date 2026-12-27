@@ -155,7 +155,7 @@ export const uploadVideoFile = async (blob: Blob, dayNumber: number): Promise<st
   const uploaded = await authFetch('/api/storage/upload', { method: 'POST', body: form });
   const json = await uploaded.json().catch(() => null);
   if (uploaded.status === 413) {
-    throw new Error(`Máy chủ từ chối file ${Math.round(blob.size / 1048576)} MB (413): nginx trước BE đang giới hạn dung lượng upload. Thêm client_max_body_size 1100m; vào cấu hình nginx rồi bấm "Đưa video lên lại".`);
+    throw new Error(`Máy chủ từ chối file ${Math.round(blob.size / 1048576)} MB (413): nginx trước BE đang giới hạn dung lượng upload. Giới hạn hiện là 50 MB (client_max_body_size ở nginx): nén video nhỏ hơn hoặc nâng giới hạn rồi bấm "Đưa video lên lại".`);
   }
   if (!uploaded.ok) throw new Error(json?.message || `Không tải được video lên máy chủ (mã ${uploaded.status})`);
   const id = json?.data?.file?.id ?? json?.file?.id;
