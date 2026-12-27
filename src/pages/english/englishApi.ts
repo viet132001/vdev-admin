@@ -136,18 +136,37 @@ export const historyOf = async (days: DaySummary[]) => {
 };
 
 // Video nằm trên máy (worker): tải về rồi đưa lên BE để app trên điện thoại xem được
-export const uploadWorkerVideo = async (taskId: string, dayNumber: number): Promise<string> => {
-  const response = await fetch(workerVideoSrc(taskId));
-  if (!response.ok) throw new Error('Không tải được video từ worker');
-  const blob = await response.blob();
+// The rendered file only lives on this machine; keep its worker task per day so a failed upload is retried
+// without rendering again (the worker keeps tasks in memory until it restarts)
+const PENDING_KEY = 'vdev_english_video_task';
+const pendingMap = (): Record<string, string> => {
+  try { return JSON.parse(localStorage.getItem(PENDING_KEY) || '{}'); } catch { return {}; }
+};
+export const pendingVideoTask = (dayId: string): string | null => pendingMap()[dayId] ?? null;
+export const setPendingVideoTask = (dayId: string, taskId: string | null) => {
+  const map = pendingMap();
+  if (taskId) map[dayId] = taskId; else delete map[dayId];
+  localStorage.setItem(PENDING_KEY, JSON.stringify(map));
+};
+
+export const uploadVideoFile = async (blob: Blob, dayNumber: number): Promise<string> => {
   const form = new FormData();
   form.append('file', new File([blob], `english-day-${dayNumber}.mp4`, { type: 'video/mp4' }));
   const uploaded = await authFetch('/api/storage/upload', { method: 'POST', body: form });
   const json = await uploaded.json().catch(() => null);
-  if (!uploaded.ok) throw new Error(json?.message || 'Không tải được video lên máy chủ');
+  if (uploaded.status === 413) {
+    throw new Error(`Máy chủ từ chối file ${Math.round(blob.size / 1048576)} MB (413): nginx trước BE đang giới hạn dung lượng upload. Thêm client_max_body_size 1100m; vào cấu hình nginx rồi bấm "Đưa video lên lại".`);
+  }
+  if (!uploaded.ok) throw new Error(json?.message || `Không tải được video lên máy chủ (mã ${uploaded.status})`);
   const id = json?.data?.file?.id ?? json?.file?.id;
   if (!id) throw new Error('Máy chủ không trả mã file video');
   return id;
+};
+
+export const uploadWorkerVideo = async (taskId: string, dayNumber: number): Promise<string> => {
+  const response = await fetch(workerVideoSrc(taskId)).catch(() => null);
+  if (!response?.ok) throw new Error('Worker không còn video này (đã khởi động lại?). Chọn file mp4 trong ~/.vdev-video/out/english hoặc dựng lại video.');
+  return uploadVideoFile(await response.blob(), dayNumber);
 };
 
 export const EXERCISE_KIND: Record<EnglishExercise['kind'], string> = {

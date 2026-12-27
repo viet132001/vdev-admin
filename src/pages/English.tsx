@@ -2,7 +2,7 @@
 // rồi soạn bài hôm sau theo đánh giá, dựng video Bảng phấn và giao bài. Claude và video chạy ở worker vdev-video.
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Clapperboard, Pencil, RotateCcw, Send, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { Clapperboard, Pencil, Upload, RotateCcw, Send, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import { getErrorMessage } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { ConfirmDialog, type ConfirmState } from './tasks/shared';
@@ -11,7 +11,7 @@ import { WORKER_COMMAND, workerHealth } from './dictation/lessonWorker';
 import { AttemptView, ContentEditor, EvaluationForm, LessonView } from './english/DayParts';
 import { LearnerBar } from './english/LearnerBar';
 import {
-  DAY_STATUS, LEVELS, createDay, deleteDay, getDay, historyOf, listDays, listLearners, runTask, updateDay, uploadWorkerVideo, videoSrc,
+  DAY_STATUS, LEVELS, createDay, deleteDay, getDay, historyOf, listDays, listLearners, pendingVideoTask, runTask, setPendingVideoTask, updateDay, uploadVideoFile, uploadWorkerVideo, videoSrc,
   type DaySummary, type EnglishDay, type EnglishEvaluation, type Learner, type LessonDraft
 } from './english/englishApi';
 
@@ -147,9 +147,15 @@ export const English: React.FC = () => {
   const buildVideo = async (target: { id: string; dayNumber: number; title: string; level: string; content: EnglishDay['content'] }) => {
     setStep('Dựng video');
     const task = await runTask('video', { dayNumber: target.dayNumber, title: target.title, level: target.level, content: target.content }, (s) => setStep(s));
+    setPendingVideoTask(target.id, task.id);
+    await sendVideo(target, () => uploadWorkerVideo(task.id, target.dayNumber));
+  };
+
+  const sendVideo = async (target: { id: string }, upload: () => Promise<string>) => {
     setStep('Đưa video lên máy chủ');
-    const fileId = await uploadWorkerVideo(task.id, target.dayNumber);
+    const fileId = await upload();
     await updateDay(target.id, { videoFileId: fileId });
+    setPendingVideoTask(target.id, null);
   };
 
   // The whole evening in one press: evaluate today, write tomorrow from it, make its video. Tomorrow stays a draft
@@ -242,6 +248,7 @@ export const English: React.FC = () => {
   const latest = day?.attempts[0];
   const isNewest = !!day && day.dayNumber === days[0]?.dayNumber;
   const src = day ? videoSrc(day) : null;
+  const pendingTask = day && !day.videoFileId ? pendingVideoTask(day.id) : null;
 
   return (
     <div>
@@ -318,6 +325,19 @@ export const English: React.FC = () => {
                 <button className="btn btn-secondary btn-sm" disabled={offline || !!busy} onClick={() => guarded('video', async () => { await buildVideo(day); await refresh(day.id); }, 'Chưa dựng được video')}>
                   <Clapperboard size={14} /> {busy === 'video' ? step || 'Đang dựng...' : src ? 'Dựng lại video' : 'Dựng video'}
                 </button>
+                {pendingTask && (
+                  <button className="btn btn-primary btn-sm" disabled={offline || !!busy} title="Video đã dựng xong trên máy, chỉ đưa lên lại" onClick={() => guarded('resend', async () => { await sendVideo(day, () => uploadWorkerVideo(pendingTask, day.dayNumber)); await refresh(day.id); }, 'Chưa đưa được video lên')}>
+                    <Upload size={14} /> {busy === 'resend' ? step || 'Đang gửi...' : 'Đưa video lên lại'}
+                  </button>
+                )}
+                <label className="btn btn-secondary btn-sm" title="Chọn file mp4 có sẵn, vd trong ~/.vdev-video/out/english" style={{ cursor: busy ? 'not-allowed' : 'pointer', opacity: busy ? 0.6 : 1 }}>
+                  <Upload size={14} /> {busy === 'file' ? step || 'Đang gửi...' : 'Chọn file'}
+                  <input type="file" accept="video/mp4" hidden disabled={!!busy} onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) guarded('file', async () => { await sendVideo(day, () => uploadVideoFile(file, day.dayNumber)); await refresh(day.id); }, 'Chưa đưa được video lên');
+                  }} />
+                </label>
               </div>
               {src ? <video src={src} controls style={{ width: '100%', maxWidth: 320, borderRadius: 'var(--radius-sm)' }} /> : <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>Chưa có video. App vẫn học được các phần khác.</p>}
             </div>
