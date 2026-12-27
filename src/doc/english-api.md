@@ -1,0 +1,94 @@
+# VDEV English API — Học tiếng Anh mỗi ngày
+
+Một bài một ngày, **mỗi tài khoản một lộ trình riêng**: app chỉ thấy bài của tài khoản đang đăng nhập; admin chọn người học rồi soạn, đánh giá, giao bài cho người đó. Ba nơi dùng chung một hình dạng bài:
+
+- **App vdev-english** (Expo, thư mục cạnh vdev-admin): học bài đã giao, nộp kết quả.
+- **Admin vdev-admin** (`/english`, chỉ `ADMIN`): xem kết quả, nhờ Claude đánh giá, soạn bài hôm sau theo đánh giá, dựng video, giao bài.
+- **Worker vdev-video** (`http://localhost:4599/english/...`, chạy trên máy): Claude đánh giá, Claude soạn bài, dựng video Bảng phấn. BE không gọi Claude.
+
+Luật kiểm nội dung và chấm điểm: `vdev-be src/modules/english/english-content.util.ts` (bản gốc, có test). Bản sao: `vdev-video src/english/content.ts`, `vdev-english src/lesson/content.ts`. Sửa luật thì sửa cả ba.
+
+## 1. Vòng một ngày
+
+1. Admin bấm **Đánh giá & tạo bài ngày mai** trên bài mới nhất: worker (Claude) đánh giá lượt nộp gần nhất → admin lưu đánh giá lên BE → worker (Claude) soạn bài ngày sau từ 10 bài gần nhất kèm điểm và đánh giá → BE lưu bài `DRAFT` → worker dựng video → trang tải video lên `/api/storage/upload` và gắn `videoFileId`.
+2. Admin đọc lại bài nháp, sửa nếu cần, bấm **Giao bài** (`status: READY`).
+3. App mở bài hôm nay: video → từ vựng → cấu trúc câu → luyện nói (nhận giọng trên iPhone) → bài tập → **Nộp kết quả**. BE chấm lại bài tập, bài chuyển `DONE`.
+
+Trạng thái: `DRAFT` (app không thấy) → `READY` (đã giao) → `DONE` (đã nộp) → `REVIEWED` (đã lưu đánh giá). Nộp lại bài đã chấm vẫn giữ `REVIEWED`.
+
+## 2. Endpoint BE (JWT)
+
+| Method | Endpoint | Ai | Ghi chú |
+|---|---|---|---|
+| GET | `/api/english/days` | app | Bài đã giao (không có `DRAFT`), mới nhất trước, kèm `lastScore` |
+| GET | `/api/english/days/today` | app | Bài đã giao có `dayNumber` lớn nhất, kèm lượt nộp gần nhất; `null` khi chưa có |
+| GET | `/api/english/days/:id` | app | Chi tiết bài đã giao, `attempts` chỉ có lượt gần nhất |
+| POST | `/api/english/days/:id/attempts` | app | `{ result, durationSeconds? }` (mục 4). `400` khi bài tập không có trong bài |
+| GET | `/api/english/admin/learners` | ADMIN | Người học đã có bài, luôn có chính admin: `{ id, email, fullName, hasPassword, days, lastDayNumber }`. `hasPassword: false` = tài khoản Google chưa đặt mật khẩu, chưa đăng nhập được app. Thêm người học mới: tìm bằng `GET /api/users?search=` rồi tạo bài với `userId` |
+| GET | `/api/english/admin/days?userId=` | ADMIN | Mọi bài của một người học (mặc định chính admin), kể cả nháp |
+| GET | `/api/english/admin/days/:id` | ADMIN | Chi tiết bài của bất kỳ ai, `attempts` tối đa 50 lượt mới nhất |
+| POST | `/api/english/admin/days` | ADMIN | `{ userId?, title, level?, content, dayNumber? }` → bài `DRAFT` của người học đó (mặc định chính admin, `404` khi không có tài khoản); `dayNumber` mặc định lớn nhất + 1 của người đó; trùng ngày ⇒ `409` |
+| PATCH | `/api/english/admin/days/:id` | ADMIN (bài của bất kỳ ai) | `{ title?, level?, content?, videoFileId? (null gỡ), status?, evaluation? (null xoá) }`. Lưu `evaluation` cho bài `DONE` ⇒ `REVIEWED`; `status: READY` lần đầu ghi `publishedAt` |
+| DELETE | `/api/english/admin/days/:id` | ADMIN (bài của bất kỳ ai) | Xoá bài và mọi lượt nộp |
+
+Mỗi bài trả thêm `videoUrl` = `/api/storage/files/:videoFileId/download` (không cần token, hỗ trợ `Range` để tua). `level`: `A1`–`C2`.
+
+Đăng nhập app: email + mật khẩu (`POST /api/auth/login`). Tài khoản tạo bằng Google đặt mật khẩu trước ở admin: Cài đặt → Đặt mật khẩu (`PATCH /api/auth/password`, `auth-api.md` mục 3c).
+
+## 3. Nội dung bài (`content`)
+
+```jsonc
+{
+  "focus": "Gọi món ở quán cà phê",                       // tiếng Việt
+  "vocabulary": [                                          // 3–15 (Claude soạn 6–10)
+    { "word": "order", "ipa": "/ˈɔːrdər/", "meaning": "gọi món", "example": "Can I order now?", "exampleVi": "Tôi gọi món được chưa?" }
+  ],
+  "structures": [                                          // 1–4
+    { "pattern": "Can I have + noun?", "meaning": "Cho tôi ...", "explanation": "…", "examples": [{ "en": "…", "vi": "…" }] }  // ví dụ 1–5
+  ],
+  "speaking": [{ "text": "Can I have a latte?", "vi": "…", "tip": "…" }],   // 3–12, text ≤ 200 ký tự, tip không bắt buộc
+  "exercises": [                                           // 4–20
+    { "kind": "choice", "prompt": "…", "options": ["…", "…"], "answer": 1 },        // answer = số thứ tự (từ 0), 2–6 lựa chọn
+    { "kind": "fill", "prompt": "Can I ___ a tea?", "answer": "have", "accept": ["get"] },  // prompt có "___"
+    { "kind": "order", "vi": "Bao nhiêu tiền?", "answer": "How much is it?" },        // ≥ 3 từ, app xáo từ
+    { "kind": "translate", "vi": "Cảm ơn.", "answer": "Thank you.", "accept": ["Thanks."] }
+  ]                                                        // mọi bài tập có thể thêm "explain" (tiếng Việt)
+}
+```
+
+Chữ tối đa 500 ký tự mỗi trường (giải thích cấu trúc 1000). Câu ví dụ nên ≤ 10 từ để vừa bảng phấn (worker kiểm khi Claude soạn).
+
+So đáp án (`normalizeAnswer`): chữ thường, bỏ dấu câu, gộp khoảng trắng, nháy cong thành thẳng; đúng khi khớp `answer` hoặc một `accept`. `choice` so số thứ tự.
+
+## 4. Kết quả nộp (`result`)
+
+```jsonc
+{
+  "videoWatched": true,
+  "vocabulary": [{ "word": "order", "known": true }],                          // người học tự đánh dấu thuộc
+  "speaking": [{ "text": "Can I have a latte?", "heard": "can i have a latte", "score": 100, "tries": 2 }],  // score = % từ khớp (0–100)
+  "exercises": [{ "index": 0, "answer": 1 }, { "index": 1, "answer": "have" }]  // index trong content.exercises; mỗi index một lần
+}
+```
+
+BE bỏ cờ `correct` app gửi và chấm lại theo `content`. Điểm lượt nộp (`scoreOf`): bài tập 60% + luyện nói 30% (trung bình `score`) + từ vựng thuộc 10%; phần trống tính đủ điểm.
+
+## 5. Đánh giá (`evaluation`)
+
+```jsonc
+{ "score": 72, "summary": "…", "strengths": ["…"], "weaknesses": ["…"], "reviewWords": ["order"], "nextFocus": "…", "note": "…" }
+```
+
+`score` 0–100; `summary`, `nextFocus` bắt buộc; ba danh sách tối đa 20 mục; `note` là ghi chú của người học (Claude đọc khi soạn bài sau).
+
+## 6. Worker vdev-video (`/english`, kiểm Origin như mọi route của worker)
+
+| Method | Đường dẫn | Body | Kết quả khi xong |
+|---|---|---|---|
+| POST | `/english/evaluate` | `{ day: { dayNumber, title, level, content }, attempt, note? }` | `EnglishEvaluation` (chưa có `note`) |
+| POST | `/english/lesson` | `{ dayNumber, level, history: [{ dayNumber, title, content, score, evaluation }], note? }` | `{ title, level, content }` (đã qua luật mục 3, Claude sửa tối đa 3 lần) |
+| POST | `/english/video` | `{ dayNumber, title, level, content }` | `{ ok: true }`, `hasVideo: true` |
+| GET | `/english/tasks/:id` | | `{ id, kind, status: RUNNING / DONE / FAILED, step, result, error, hasVideo }` |
+| GET | `/english/video/:taskId` | | File mp4 (không cần Origin để `<video>` xem; có Origin được phép thì kèm CORS để trang tải về) |
+
+POST trả `202` kèm việc; trang hỏi lại mỗi 3 giây. Việc giữ trong RAM (tối đa 50 việc đã xong): worker khởi động lại thì mất, trang chạy lại bước đó. Video dựng theo lượt chung với các video khác, kiểu Bảng phấn 9:16 (thể loại `chalk`): mỗi từ một màn (thẻ từ đọc to bằng `ELEVENLABS_VOICE_FEMALE` + câu ví dụ), rồi ví dụ của từng cấu trúc, cuối là màn ôn; ra `~/.vdev-video/out/english/`.

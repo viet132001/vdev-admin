@@ -1,0 +1,370 @@
+// Học tiếng Anh mỗi ngày: một bài một ngày, học trên app vdev-english. Ở đây xem kết quả nộp, nhờ Claude đánh giá
+// rồi soạn bài hôm sau theo đánh giá, dựng video Bảng phấn và giao bài. Claude và video chạy ở worker vdev-video.
+import React, { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Clapperboard, Pencil, RotateCcw, Send, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { getErrorMessage } from '../services/api';
+import { useAuth } from '../context/AuthContext';
+import { ConfirmDialog, type ConfirmState } from './tasks/shared';
+import { useBusy } from './tasks/agent';
+import { WORKER_COMMAND, workerHealth } from './dictation/lessonWorker';
+import { AttemptView, ContentEditor, EvaluationForm, LessonView } from './english/DayParts';
+import { LearnerBar } from './english/LearnerBar';
+import {
+  DAY_STATUS, LEVELS, createDay, deleteDay, getDay, historyOf, listDays, listLearners, runTask, updateDay, uploadWorkerVideo, videoSrc,
+  type DaySummary, type EnglishDay, type EnglishEvaluation, type Learner, type LessonDraft
+} from './english/englishApi';
+
+type WorkerState = 'loading' | 'online' | 'offline';
+
+const nextNumber = (days: DaySummary[]) => Math.max(0, ...days.map((d) => d.dayNumber)) + 1;
+
+export const English: React.FC = () => {
+  const { user } = useAuth();
+  const selfId = user?.id ?? '';
+  const [params, setParams] = useSearchParams();
+  const selectedId = params.get('day');
+  // Each account has its own days; the page shows one learner at a time (default: you)
+  const learnerId = params.get('user') || selfId;
+  const [learners, setLearners] = useState<Learner[]>([]);
+  const [days, setDays] = useState<DaySummary[] | null>(null);
+  const [day, setDay] = useState<EnglishDay | null>(null);
+  const [worker, setWorker] = useState<WorkerState>('loading');
+  const [step, setStep] = useState('');
+  const [note, setNote] = useState('');
+  const [level, setLevel] = useState('A1');
+  const [editing, setEditing] = useState(false);
+  // Claude's evaluation not yet saved: shown in the form so it can be changed first
+  const [draftEvaluation, setDraftEvaluation] = useState<EnglishEvaluation | null>(null);
+  const [confirm, setConfirm] = useState<ConfirmState | null>(null);
+  const { busy, run } = useBusy();
+
+  const select = useCallback((id: string | null) => {
+    setParams({ ...(learnerId !== selfId ? { user: learnerId } : {}), ...(id ? { day: id } : {}) }, { replace: true });
+  }, [setParams, learnerId, selfId]);
+
+  const pickLearner = (id: string) => {
+    setDays(null);
+    setParams(id !== selfId ? { user: id } : {}, { replace: true });
+  };
+
+  const loadLearners = useCallback(async () => {
+    try {
+      const list = await listLearners();
+      // Someone just added (no day yet) stays in the list until the page reloads
+      setLearners((old) => [...list, ...old.filter((o) => !list.some((l) => l.id === o.id))]);
+    } catch (err) {
+      alert(getErrorMessage(err, 'Không tải được danh sách người học'));
+    }
+  }, []);
+
+  const loadDays = useCallback(async () => {
+    if (!learnerId) return null;
+    try {
+      const list = await listDays(learnerId);
+      setDays(list);
+      return list;
+    } catch (err) {
+      alert(getErrorMessage(err, 'Không tải được danh sách bài'));
+      return null;
+    }
+  }, [learnerId]);
+
+  const loadDay = useCallback(async (id: string) => {
+    try {
+      setDay(await getDay(id));
+    } catch (err) {
+      alert(getErrorMessage(err, 'Không tải được bài học'));
+    }
+  }, []);
+
+  const checkWorker = useCallback(async () => {
+    setWorker('loading');
+    try { await workerHealth(); setWorker('online'); } catch { setWorker('offline'); }
+  }, []);
+
+  useEffect(() => { checkWorker(); loadLearners(); }, [checkWorker, loadLearners]);
+  useEffect(() => { setDays(null); loadDays(); }, [loadDays]);
+
+  // Open the newest day when none is picked
+  useEffect(() => {
+    if (!days?.length || selectedId) return;
+    select(days[0].id);
+  }, [days, selectedId, select]);
+
+  useEffect(() => {
+    setEditing(false);
+    setDraftEvaluation(null);
+    if (selectedId) loadDay(selectedId); else setDay(null);
+  }, [selectedId, loadDay]);
+
+  useEffect(() => { if (day) setLevel(day.level); }, [day]);
+
+  const refresh = async (id: string) => {
+    await Promise.all([loadDays(), loadDay(id)]);
+  };
+
+  // Each step reports on the button; a failure stops the chain and says where
+  const guarded = (key: string, work: () => Promise<void>, fallback: string) =>
+    run(key, async () => {
+      try {
+        await work();
+      } catch (err) {
+        alert(getErrorMessage(err, fallback));
+      } finally {
+        setStep('');
+      }
+    });
+
+  const evaluateWith = async (target: EnglishDay) => {
+    setStep('Claude đánh giá');
+    const task = await runTask('evaluate', {
+      day: { dayNumber: target.dayNumber, title: target.title, level: target.level, content: target.content },
+      attempt: target.attempts[0],
+      note: target.evaluation?.note ?? ''
+    }, (s) => setStep(`Claude đánh giá: ${s}`));
+    return task.result as EnglishEvaluation;
+  };
+
+  const saveEvaluation = async (target: EnglishDay, evaluation: EnglishEvaluation) => {
+    setStep('Lưu đánh giá');
+    await updateDay(target.id, { evaluation });
+    setDraftEvaluation(null);
+  };
+
+  const writeNext = async (list: DaySummary[], startLevel: string, extra: string) => {
+    const dayNumber = nextNumber(list);
+    setStep('Claude soạn bài');
+    const history = await historyOf(list);
+    const task = await runTask('lesson', { dayNumber, level: startLevel, history, note: extra }, (s) => setStep(`Claude soạn bài ngày ${dayNumber}: ${s}`));
+    const draft = task.result as LessonDraft;
+    setStep('Lưu bài nháp');
+    const created = await createDay(learnerId, { ...draft, dayNumber });
+    loadLearners();
+    return created;
+  };
+
+  const buildVideo = async (target: { id: string; dayNumber: number; title: string; level: string; content: EnglishDay['content'] }) => {
+    setStep('Dựng video');
+    const task = await runTask('video', { dayNumber: target.dayNumber, title: target.title, level: target.level, content: target.content }, (s) => setStep(s));
+    setStep('Đưa video lên máy chủ');
+    const fileId = await uploadWorkerVideo(task.id, target.dayNumber);
+    await updateDay(target.id, { videoFileId: fileId });
+  };
+
+  // The whole evening in one press: evaluate today, write tomorrow from it, make its video. Tomorrow stays a draft
+  // to read through before it is given.
+  const evaluateAndNext = (target: EnglishDay) => guarded('chain', async () => {
+    const evaluation = draftEvaluation ?? target.evaluation ?? await evaluateWith(target);
+    if (!target.evaluation || draftEvaluation) await saveEvaluation(target, evaluation);
+    const list = (await loadDays()) ?? days ?? [];
+    const created = await writeNext(list, target.level, note);
+    setNote('');
+    await buildVideo(created);
+    await loadDays();
+    select(created.id);
+  }, 'Chưa làm xong, xem bước đang dở trên trang rồi bấm lại');
+
+  const firstLesson = () => guarded('first', async () => {
+    const created = await writeNext([], level, note);
+    setNote('');
+    await buildVideo(created);
+    await loadDays();
+    select(created.id);
+  }, 'Chưa tạo được bài đầu tiên');
+
+  const publish = (target: EnglishDay) => guarded('publish', async () => {
+    await updateDay(target.id, { status: 'READY' });
+    await refresh(target.id);
+  }, 'Chưa giao được bài');
+
+  const remove = (target: EnglishDay) => setConfirm({
+    title: `Xoá bài ngày ${target.dayNumber}?`,
+    message: 'Bài, kết quả nộp và đánh giá của ngày này bị xoá hẳn.',
+    confirmLabel: 'Xoá',
+    action: async () => {
+      try {
+        await deleteDay(target.id);
+        select(null);
+        await loadDays();
+      } catch (err) {
+        alert(getErrorMessage(err, 'Không xoá được bài'));
+      }
+    }
+  });
+
+  const offline = worker !== 'online';
+  const workerCard = worker === 'offline' && (
+    <div className="card" style={{ marginBottom: 16 }}>
+      <p style={{ marginTop: 0 }}>Chưa kết nối được công cụ tạo bài trên máy này (Claude đánh giá, soạn bài và dựng video chạy ở đó). Nếu chưa cài, mở Terminal và chạy:</p>
+      <pre className="lg-command">{WORKER_COMMAND}</pre>
+      <button className="btn btn-secondary btn-sm" onClick={checkWorker}><RotateCcw size={14} /> Kết nối lại</button>
+    </div>
+  );
+
+  if (days === null) return <div className="loading-container"><span className="spinner"></span><span>Đang tải...</span></div>;
+
+  if (!days.length) {
+    return (
+      <div style={{ maxWidth: 640 }}>
+        <h1 style={{ fontSize: '1.4rem', margin: '0 0 4px' }}>Học tiếng Anh</h1>
+        <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', margin: '0 0 16px' }}>Mỗi ngày một bài trên app vdev-english: video, từ vựng, cấu trúc câu, luyện nói, bài tập.</p>
+        {learners.length > 0 && (
+          <LearnerBar
+            learners={learners}
+            value={learnerId}
+            selfId={selfId}
+            onChange={pickLearner}
+            onAdd={(u) => { setLearners((old) => [...old, { ...u, hasPassword: true, days: 0, lastDayNumber: null }]); pickLearner(u.id); }}
+          />
+        )}
+        {workerCard}
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>Tạo bài đầu tiên</h3>
+          <div className="form-group">
+            <label className="form-label">Trình độ hiện tại</label>
+            <select className="form-input" value={level} onChange={(e) => setLevel(e.target.value)}>
+              {LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
+            </select>
+          </div>
+          <div className="form-group">
+            <label className="form-label">Muốn học gì</label>
+            <textarea rows={3} maxLength={2000} className="form-input" placeholder="VD: Giao tiếp đi làm, gọi món, hỏi đường" value={note} onChange={(e) => setNote(e.target.value)} />
+          </div>
+          <button className="btn btn-primary" disabled={offline || !!busy} onClick={firstLesson}>
+            <Sparkles size={16} /> {busy === 'first' ? step || 'Đang tạo...' : 'Claude soạn bài ngày 1'}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const latest = day?.attempts[0];
+  const isNewest = !!day && day.dayNumber === days[0]?.dayNumber;
+  const src = day ? videoSrc(day) : null;
+
+  return (
+    <div>
+      <h1 style={{ fontSize: '1.4rem', margin: '0 0 4px' }}>Học tiếng Anh</h1>
+      <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', margin: '0 0 16px' }}>Học trên app vdev-english, nộp kết quả, rồi đánh giá và tạo bài ngày mai ở đây.</p>
+      {learners.length > 0 && (
+        <LearnerBar
+          learners={learners}
+          value={learnerId}
+          selfId={selfId}
+          onChange={pickLearner}
+          onAdd={(u) => { setLearners((old) => [...old, { ...u, hasPassword: true, days: 0, lastDayNumber: null }]); pickLearner(u.id); }}
+        />
+      )}
+      {workerCard}
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(200px, 260px) minmax(0, 1fr)', gap: 16, alignItems: 'start' }}>
+        <div className="card flex flex-col" style={{ padding: 8, gap: 2 }}>
+          {days.map((d) => (
+            <button
+              key={d.id}
+              className="btn btn-secondary btn-sm"
+              style={{ justifyContent: 'space-between', border: 'none', background: d.id === selectedId ? 'var(--bg-hover, var(--border))' : 'transparent', textAlign: 'left' }}
+              onClick={() => select(d.id)}
+            >
+              <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.title}</span>
+              <span className="flex gap-1" style={{ flexShrink: 0 }}>
+                {d.lastScore != null && <span className="badge">{d.lastScore}</span>}
+                <span className={`badge ${DAY_STATUS[d.status].tone}`}>{DAY_STATUS[d.status].label}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+
+        {!day && <div className="loading-container"><span className="spinner"></span></div>}
+        {day && (
+          <div className="flex flex-col gap-4" style={{ minWidth: 0 }}>
+            <div className="card">
+              <div className="flex gap-2" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                <h2 style={{ fontSize: '1.15rem', margin: 0, flex: 1 }}>{day.title}</h2>
+                <span className="badge">{day.level}</span>
+                <span className={`badge ${DAY_STATUS[day.status].tone}`}>{DAY_STATUS[day.status].label}</span>
+                {day.status === 'DRAFT' && (
+                  <button className="btn btn-primary btn-sm" disabled={!!busy} onClick={() => publish(day)}><Send size={14} /> Giao bài</button>
+                )}
+                <button className="icon-btn danger" title="Xoá bài" onClick={() => remove(day)}><Trash2 size={16} /></button>
+              </div>
+              {day.status === 'DRAFT' && <p style={{ margin: '8px 0 0', fontSize: '0.85rem', color: 'var(--text-muted)' }}>Bản nháp: app chưa thấy bài này. Đọc lại, sửa nếu cần rồi bấm Giao bài.</p>}
+            </div>
+
+            {isNewest && day.status !== 'DRAFT' && (
+              <div className="card">
+                <h3 style={{ margin: '0 0 8px', fontSize: '1rem' }}>Bài ngày {day.dayNumber + 1}</h3>
+                <p style={{ margin: '0 0 8px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                  {latest ? 'Claude đánh giá kết quả hôm nay (nếu chưa có), soạn bài ngày mai theo đánh giá và dựng video. Bài mới là bản nháp để bạn xem trước khi giao.' : 'Hôm nay chưa nộp kết quả. Vẫn soạn được bài mới, Claude chỉ dựa vào các bài trước.'}
+                </p>
+                <textarea rows={2} maxLength={2000} className="form-input" placeholder="Yêu cầu thêm cho bài sau (không bắt buộc)" value={note} onChange={(e) => setNote(e.target.value)} />
+                <div className="flex gap-2" style={{ marginTop: 8, alignItems: 'center' }}>
+                  <button className="btn btn-primary" disabled={offline || !!busy} onClick={() => (latest ? evaluateAndNext(day) : guarded('chain', async () => {
+                    const created = await writeNext(days, day.level, note);
+                    setNote('');
+                    await buildVideo(created);
+                    await loadDays();
+                    select(created.id);
+                  }, 'Chưa tạo được bài'))}>
+                    <Wand2 size={16} /> {busy === 'chain' ? step || 'Đang làm...' : latest ? 'Đánh giá & tạo bài ngày mai' : 'Tạo bài ngày mai'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="card">
+              <div className="flex gap-2" style={{ alignItems: 'center', marginBottom: 8 }}>
+                <h3 style={{ margin: 0, fontSize: '1rem', flex: 1 }}>Video</h3>
+                <button className="btn btn-secondary btn-sm" disabled={offline || !!busy} onClick={() => guarded('video', async () => { await buildVideo(day); await refresh(day.id); }, 'Chưa dựng được video')}>
+                  <Clapperboard size={14} /> {busy === 'video' ? step || 'Đang dựng...' : src ? 'Dựng lại video' : 'Dựng video'}
+                </button>
+              </div>
+              {src ? <video src={src} controls style={{ width: '100%', maxWidth: 320, borderRadius: 'var(--radius-sm)' }} /> : <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>Chưa có video. App vẫn học được các phần khác.</p>}
+            </div>
+
+            <div className="card">
+              <h3 style={{ margin: '0 0 8px', fontSize: '1rem' }}>Kết quả nộp</h3>
+              {latest ? <AttemptView attempt={latest} content={day.content} total={day.attempts.length} /> : <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>Chưa nộp.</p>}
+            </div>
+
+            {latest && (
+              <div className="card">
+                <div className="flex gap-2" style={{ alignItems: 'center', marginBottom: 8 }}>
+                  <h3 style={{ margin: 0, fontSize: '1rem', flex: 1 }}>Đánh giá</h3>
+                  <button className="btn btn-secondary btn-sm" disabled={offline || !!busy} onClick={() => guarded('evaluate', async () => setDraftEvaluation(await evaluateWith(day)), 'Claude chưa đánh giá được')}>
+                    <Sparkles size={14} /> {busy === 'evaluate' ? step || 'Đang đánh giá...' : day.evaluation ? 'Claude đánh giá lại' : 'Claude đánh giá'}
+                  </button>
+                </div>
+                {draftEvaluation && <p style={{ margin: '0 0 8px', fontSize: '0.85rem', color: 'var(--warning)' }}>Đánh giá mới của Claude, chưa lưu. Sửa nếu cần rồi bấm Lưu đánh giá.</p>}
+                {(draftEvaluation || day.evaluation) ? (
+                  <EvaluationForm
+                    key={draftEvaluation ? `draft-${JSON.stringify(draftEvaluation).length}-${draftEvaluation.score}` : day.reviewedAt ?? 'saved'}
+                    value={draftEvaluation ?? day.evaluation}
+                    saving={busy === 'save-evaluation'}
+                    onSave={(value) => guarded('save-evaluation', async () => { await saveEvaluation(day, value); await refresh(day.id); }, 'Chưa lưu được đánh giá')}
+                  />
+                ) : <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>Chưa đánh giá.</p>}
+              </div>
+            )}
+
+            <div className="card">
+              <div className="flex gap-2" style={{ alignItems: 'center', marginBottom: 8 }}>
+                <h3 style={{ margin: 0, fontSize: '1rem', flex: 1 }}>Nội dung bài</h3>
+                {!editing && <button className="btn btn-secondary btn-sm" onClick={() => setEditing(true)}><Pencil size={14} /> Sửa</button>}
+              </div>
+              {editing ? (
+                <ContentEditor
+                  content={day.content}
+                  saving={busy === 'content'}
+                  onCancel={() => setEditing(false)}
+                  onSave={(content) => guarded('content', async () => { await updateDay(day.id, { content }); setEditing(false); await refresh(day.id); }, 'Chưa lưu được nội dung')}
+                />
+              ) : <LessonView content={day.content} />}
+            </div>
+          </div>
+        )}
+      </div>
+      <ConfirmDialog state={confirm} onClose={() => setConfirm(null)} />
+    </div>
+  );
+};

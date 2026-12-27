@@ -5,6 +5,7 @@ import { api, getErrorMessage } from '../services/api';
 import { ThemeSwitch } from './ThemeToggle';
 import { CurrentTheme } from './ThemePicker';
 import { UserAvatar } from './UserAvatar';
+import { PasswordForm } from './PasswordForm';
 import { uploadAvatar } from '../services/avatar';
 
 interface Props {
@@ -112,6 +113,13 @@ export const SettingsModal: React.FC<Props> = ({ onClose, onLogout }) => {
                 {error && <div style={{ color: 'var(--danger)', fontSize: '0.8rem', marginTop: 6 }}>{error}</div>}
                 {saved && !error && <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginTop: 6 }}>Đã lưu. Mọi người sẽ thấy tên mới.</div>}
               </form>
+            </section>
+          )}
+
+          {user && (
+            <section>
+              <div className="nav-section-label" style={{ padding: 0, marginBottom: 8 }}>{user.hasPassword === false ? 'Đặt mật khẩu' : 'Đổi mật khẩu'}</div>
+              <PasswordForm hasPassword={user.hasPassword !== false} onDone={refreshProfile} />
             </section>
           )}
 

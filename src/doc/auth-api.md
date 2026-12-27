@@ -115,6 +115,18 @@ Tài liệu này cung cấp chi tiết đặc tả API của **Authentication Mo
 
 ---
 
+## 3c. Đặt / đổi mật khẩu (Change Password)
+
+* **Endpoint:** `PATCH /api/auth/password`
+* **Xác thực:** mọi user đã đăng nhập.
+* **Body:** `{ "currentPassword": "old-secret", "newPassword": "new-secret" }`. `newPassword` 6–128 ký tự.
+* Tài khoản tạo bằng Google chưa có mật khẩu (`hasPassword: false` trong profile): bỏ `currentPassword`, lần này là **đặt mật khẩu** để đăng nhập bằng email + mật khẩu (vd. app vdev-english). Đăng nhập Google vẫn dùng được.
+* Đã có mật khẩu: `currentPassword` sai hoặc thiếu ⇒ `400` "Mật khẩu hiện tại không đúng".
+* **Phản hồi (200):** profile như `GET /api/auth/profile`. Ghi audit `SET_PASSWORD` / `CHANGE_PASSWORD`. Phiên đăng nhập khác không bị đăng xuất.
+* `GET /api/auth/profile` có thêm `hasPassword` (boolean).
+
+---
+
 ## 4. Cách thức sử dụng Token trong các API tiếp theo
 
 Tất cả các API được bảo vệ bằng `JwtAuthGuard` (như Note, Learning, Finance) đều yêu cầu Client đính kèm Access Token vào Header:

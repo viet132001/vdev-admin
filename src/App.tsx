@@ -10,6 +10,7 @@ import { Learning } from './pages/Learning';
 import { Tasks } from './pages/Tasks';
 import { Dictation } from './pages/Dictation';
 import { Podcast } from './pages/Podcast';
+import { English } from './pages/English';
 import { Studio } from './pages/Studio';
 import { Story } from './pages/Story';
 import { Animation } from './pages/Animation';
@@ -103,6 +104,7 @@ function App() {
           <Route path="/dictation" element={<ProtectedRoute roles={['ADMIN']}><Dictation /></ProtectedRoute>} />
 
           <Route path="/podcast" element={<ProtectedRoute roles={['ADMIN']}><Podcast /></ProtectedRoute>} />
+          <Route path="/english" element={<ProtectedRoute roles={['ADMIN']}><English /></ProtectedRoute>} />
 
           <Route path="/users" element={<ProtectedRoute roles={['ADMIN']}><Users /></ProtectedRoute>} />
 

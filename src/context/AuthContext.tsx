@@ -9,6 +9,8 @@ interface User {
   fullName: string;
   avatarFileId: string | null;
   roles: string[];
+  // false: tài khoản tạo bằng Google, chưa đặt mật khẩu (chưa đăng nhập được app vdev-english)
+  hasPassword?: boolean;
 }
 
 interface AuthContextType {
