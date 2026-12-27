@@ -2,7 +2,7 @@
 // rồi soạn bài hôm sau theo đánh giá, dựng video Bảng phấn và giao bài. Claude và video chạy ở worker vdev-video.
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Clapperboard, Pencil, Upload, RotateCcw, Send, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { Clapperboard, ExternalLink, Pencil, Upload, RotateCcw, Send, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import { getErrorMessage } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { ConfirmDialog, type ConfirmState } from './tasks/shared';
@@ -252,8 +252,14 @@ export const English: React.FC = () => {
 
   return (
     <div>
-      <h1 style={{ fontSize: '1.4rem', margin: '0 0 4px' }}>Học tiếng Anh</h1>
-      <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', margin: '0 0 16px' }}>Học trên app vdev-english, nộp kết quả, rồi đánh giá và tạo bài ngày mai ở đây.</p>
+      <div className="flex gap-2" style={{ alignItems: 'center', flexWrap: 'wrap', marginBottom: 4 }}>
+        <h1 style={{ fontSize: '1.4rem', margin: 0, flex: 1 }}>Học tiếng Anh</h1>
+        {/* Web build of vdev-english, served beside the admin (public/learn) so it shares the login */}
+        <a className="btn btn-secondary btn-sm" href={`${import.meta.env.BASE_URL}learn/`} target="_blank" rel="noreferrer">
+          <ExternalLink size={14} /> Mở bản web học
+        </a>
+      </div>
+      <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', margin: '0 0 16px' }}>Học trên app vdev-english hoặc bản web (mở trên điện thoại, dùng chung đăng nhập với trang này), nộp kết quả, rồi đánh giá và tạo bài ngày mai ở đây.</p>
       {learners.length > 0 && (
         <LearnerBar
           learners={learners}

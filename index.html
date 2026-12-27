@@ -6,6 +6,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Workspace</title>
     <script>
+      // GitHub Pages serves this page (as 404.html) for unknown paths. Deep links of the English web app
+      // (/learn/lesson/...) go back to its own entry, which keeps the lesson progress on the device.
+      if (/^\/vdev-admin\/learn\/./.test(location.pathname)) location.replace('/vdev-admin/learn/');
+    </script>
+    <script>
       // Apply the saved theme before first paint (mirrors src/context/ThemeContext.tsx)
       (function () {
         var pref = 'system';
