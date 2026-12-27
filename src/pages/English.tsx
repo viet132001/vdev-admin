@@ -148,13 +148,13 @@ export const English: React.FC = () => {
     setStep('Dựng video');
     const task = await runTask('video', { dayNumber: target.dayNumber, title: target.title, level: target.level, content: target.content }, (s) => setStep(s));
     setPendingVideoTask(target.id, task.id);
-    await sendVideo(target, () => uploadWorkerVideo(task.id, target.dayNumber));
+    await sendVideo(target, () => uploadWorkerVideo(task.id, target.id));
   };
 
   const sendVideo = async (target: { id: string }, upload: () => Promise<string>) => {
     setStep('Đưa video lên máy chủ');
-    const fileId = await upload();
-    await updateDay(target.id, { videoFileId: fileId });
+    const videoKey = await upload();
+    await updateDay(target.id, { videoKey });
     setPendingVideoTask(target.id, null);
   };
 
@@ -248,7 +248,7 @@ export const English: React.FC = () => {
   const latest = day?.attempts[0];
   const isNewest = !!day && day.dayNumber === days[0]?.dayNumber;
   const src = day ? videoSrc(day) : null;
-  const pendingTask = day && !day.videoFileId ? pendingVideoTask(day.id) : null;
+  const pendingTask = day && !day.videoUrl ? pendingVideoTask(day.id) : null;
 
   return (
     <div>
@@ -326,7 +326,7 @@ export const English: React.FC = () => {
                   <Clapperboard size={14} /> {busy === 'video' ? step || 'Đang dựng...' : src ? 'Dựng lại video' : 'Dựng video'}
                 </button>
                 {pendingTask && (
-                  <button className="btn btn-primary btn-sm" disabled={offline || !!busy} title="Video đã dựng xong trên máy, chỉ đưa lên lại" onClick={() => guarded('resend', async () => { await sendVideo(day, () => uploadWorkerVideo(pendingTask, day.dayNumber)); await refresh(day.id); }, 'Chưa đưa được video lên')}>
+                  <button className="btn btn-primary btn-sm" disabled={offline || !!busy} title="Video đã dựng xong trên máy, chỉ đưa lên lại" onClick={() => guarded('resend', async () => { await sendVideo(day, () => uploadWorkerVideo(pendingTask, day.id)); await refresh(day.id); }, 'Chưa đưa được video lên')}>
                     <Upload size={14} /> {busy === 'resend' ? step || 'Đang gửi...' : 'Đưa video lên lại'}
                   </button>
                 )}
@@ -335,7 +335,7 @@ export const English: React.FC = () => {
                   <input type="file" accept="video/mp4" hidden disabled={!!busy} onChange={(e) => {
                     const file = e.target.files?.[0];
                     e.target.value = '';
-                    if (file) guarded('file', async () => { await sendVideo(day, () => uploadVideoFile(file, day.dayNumber)); await refresh(day.id); }, 'Chưa đưa được video lên');
+                    if (file) guarded('file', async () => { await sendVideo(day, () => uploadVideoFile(day.id, file)); await refresh(day.id); }, 'Chưa đưa được video lên');
                   }} />
                 </label>
               </div>

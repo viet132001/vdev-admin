@@ -1,5 +1,5 @@
 // Học tiếng Anh mỗi ngày (contract src/doc/english-api.md): bài lưu ở BE, Claude và video chạy ở worker vdev-video.
-import { api, authFetch } from '../../services/api';
+import { api } from '../../services/api';
 import { WORKER_URL, call } from '../dictation/lessonWorker';
 import { API_BASE } from '../dictation/media';
 
@@ -71,6 +71,7 @@ export interface DaySummary {
 export interface EnglishDay extends Omit<DaySummary, 'lastScore'> {
   content: EnglishContent;
   videoFileId: string | null;
+  videoKey: string | null;
   evaluation: EnglishEvaluation | null;
   attempts: EnglishAttempt[];
 }
@@ -103,11 +104,12 @@ export const searchUsers = async (search: string): Promise<{ id: string; email: 
 export const listDays = (userId: string): Promise<DaySummary[]> => api.get(`/api/english/admin/days?userId=${userId}`, { noCache: true });
 export const getDay = (id: string): Promise<EnglishDay> => api.get(`/api/english/admin/days/${id}`, { noCache: true });
 export const createDay = (userId: string, draft: LessonDraft & { dayNumber: number }): Promise<EnglishDay> => api.post('/api/english/admin/days', { ...draft, userId });
-export const updateDay = (id: string, patch: Partial<Pick<EnglishDay, 'title' | 'level' | 'content' | 'videoFileId' | 'status' | 'evaluation'>>): Promise<EnglishDay> =>
+export const updateDay = (id: string, patch: Partial<Pick<EnglishDay, 'title' | 'level' | 'content' | 'videoKey' | 'status' | 'evaluation'>>): Promise<EnglishDay> =>
   api.patch(`/api/english/admin/days/${id}`, patch);
 export const deleteDay = (id: string) => api.delete(`/api/english/admin/days/${id}`);
 
-export const videoSrc = (day: { videoUrl: string | null }) => (day.videoUrl ? `${API_BASE}${day.videoUrl}` : null);
+// R2 gives an absolute URL; days from the old storage give a BE path
+export const videoSrc = (day: { videoUrl: string | null }) => (!day.videoUrl ? null : /^https?:/.test(day.videoUrl) ? day.videoUrl : `${API_BASE}${day.videoUrl}`);
 export const workerVideoSrc = (taskId: string) => `${WORKER_URL}/english/video/${taskId}`;
 
 // Chạy một việc ở worker rồi chờ xong; onStep nhận từng bước để hiện trên nút
@@ -149,24 +151,20 @@ export const setPendingVideoTask = (dayId: string, taskId: string | null) => {
   localStorage.setItem(PENDING_KEY, JSON.stringify(map));
 };
 
-export const uploadVideoFile = async (blob: Blob, dayNumber: number): Promise<string> => {
-  const form = new FormData();
-  form.append('file', new File([blob], `english-day-${dayNumber}.mp4`, { type: 'video/mp4' }));
-  const uploaded = await authFetch('/api/storage/upload', { method: 'POST', body: form });
-  const json = await uploaded.json().catch(() => null);
-  if (uploaded.status === 413) {
-    throw new Error(`Máy chủ từ chối file ${Math.round(blob.size / 1048576)} MB (413): nginx trước BE đang giới hạn dung lượng upload. Giới hạn hiện là 50 MB (client_max_body_size ở nginx): nén video nhỏ hơn hoặc nâng giới hạn rồi bấm "Đưa video lên lại".`);
-  }
-  if (!uploaded.ok) throw new Error(json?.message || `Không tải được video lên máy chủ (mã ${uploaded.status})`);
-  const id = json?.data?.file?.id ?? json?.file?.id;
-  if (!id) throw new Error('Máy chủ không trả mã file video');
-  return id;
+// The video goes straight from the browser to R2 with a signed PUT (nginx and the BE never carry it), then the
+// day keeps its key. Returns the key to PATCH as videoKey.
+export const uploadVideoFile = async (dayId: string, blob: Blob): Promise<string> => {
+  const signed: { uploadUrl: string; key: string; contentType: string; maxBytes: number } =
+    await api.post(`/api/english/admin/days/${dayId}/video-upload-url`, { size: blob.size });
+  const put = await fetch(signed.uploadUrl, { method: 'PUT', headers: { 'Content-Type': signed.contentType }, body: blob }).catch(() => null);
+  if (!put?.ok) throw new Error(`Không đưa được video lên R2${put ? ` (mã ${put.status})` : ' (lỗi mạng hoặc CORS của bucket)'}`);
+  return signed.key;
 };
 
-export const uploadWorkerVideo = async (taskId: string, dayNumber: number): Promise<string> => {
+export const uploadWorkerVideo = async (taskId: string, dayId: string): Promise<string> => {
   const response = await fetch(workerVideoSrc(taskId)).catch(() => null);
   if (!response?.ok) throw new Error('Worker không còn video này (đã khởi động lại?). Chọn file mp4 trong ~/.vdev-video/out/english hoặc dựng lại video.');
-  return uploadVideoFile(await response.blob(), dayNumber);
+  return uploadVideoFile(dayId, await response.blob());
 };
 
 export const EXERCISE_KIND: Record<EnglishExercise['kind'], string> = {

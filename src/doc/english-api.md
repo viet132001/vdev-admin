@@ -10,7 +10,7 @@ Luật kiểm nội dung và chấm điểm: `vdev-be src/modules/english/englis
 
 ## 1. Vòng một ngày
 
-1. Admin bấm **Đánh giá & tạo bài ngày mai** trên bài mới nhất: worker (Claude) đánh giá lượt nộp gần nhất → admin lưu đánh giá lên BE → worker (Claude) soạn bài ngày sau từ 10 bài gần nhất kèm điểm và đánh giá → BE lưu bài `DRAFT` → worker dựng video → trang tải video lên `/api/storage/upload` và gắn `videoFileId`.
+1. Admin bấm **Đánh giá & tạo bài ngày mai** trên bài mới nhất: worker (Claude) đánh giá lượt nộp gần nhất → admin lưu đánh giá lên BE → worker (Claude) soạn bài ngày sau từ 10 bài gần nhất kèm điểm và đánh giá → BE lưu bài `DRAFT` → worker dựng video → trang xin URL ký sẵn, PUT video thẳng lên R2 rồi gắn `videoKey`. Lưu lỗi thì trang nhớ việc video của bài (localStorage) để bấm **Đưa video lên lại** không phải dựng lại; nút **Chọn file** đưa một mp4 có sẵn lên.
 2. Admin đọc lại bài nháp, sửa nếu cần, bấm **Giao bài** (`status: READY`).
 3. App mở bài hôm nay: video → từ vựng → cấu trúc câu → luyện nói (nhận giọng trên iPhone) → bài tập → **Nộp kết quả**. BE chấm lại bài tập, bài chuyển `DONE`.
 
@@ -28,10 +28,11 @@ Trạng thái: `DRAFT` (app không thấy) → `READY` (đã giao) → `DONE` (�
 | GET | `/api/english/admin/days?userId=` | ADMIN | Mọi bài của một người học (mặc định chính admin), kể cả nháp |
 | GET | `/api/english/admin/days/:id` | ADMIN | Chi tiết bài của bất kỳ ai, `attempts` tối đa 50 lượt mới nhất |
 | POST | `/api/english/admin/days` | ADMIN | `{ userId?, title, level?, content, dayNumber? }` → bài `DRAFT` của người học đó (mặc định chính admin, `404` khi không có tài khoản); `dayNumber` mặc định lớn nhất + 1 của người đó; trùng ngày ⇒ `409` |
-| PATCH | `/api/english/admin/days/:id` | ADMIN (bài của bất kỳ ai) | `{ title?, level?, content?, videoFileId? (null gỡ), status?, evaluation? (null xoá) }`. Lưu `evaluation` cho bài `DONE` ⇒ `REVIEWED`; `status: READY` lần đầu ghi `publishedAt` |
+| POST | `/api/english/admin/days/:id/video-upload-url` | ADMIN | `{ size }` (byte, ≤ 500MB) ⇒ `{ uploadUrl, key, publicUrl, contentType: 'video/mp4', maxBytes }`. PUT file lên `uploadUrl` (sống 5 phút) với đúng `Content-Type` và cỡ, rồi PATCH `videoKey` |
+| PATCH | `/api/english/admin/days/:id` | ADMIN (bài của bất kỳ ai) | `{ title?, level?, content?, videoKey? (null gỡ), videoFileId? (kho cũ, null gỡ), status?, evaluation? (null xoá) }`. `videoKey` phải nằm dưới `english/<ownerId>/` và đã có trên R2; gắn nguồn video này thì gỡ nguồn kia, video R2 bị thay hoặc bài bị xoá thì BE xoá object. Lưu `evaluation` cho bài `DONE` ⇒ `REVIEWED`; `status: READY` lần đầu ghi `publishedAt` |
 | DELETE | `/api/english/admin/days/:id` | ADMIN (bài của bất kỳ ai) | Xoá bài và mọi lượt nộp |
 
-Mỗi bài trả thêm `videoUrl` = `/api/storage/files/:videoFileId/download` (không cần token, hỗ trợ `Range` để tua). `level`: `A1`–`C2`.
+Mỗi bài trả thêm `videoUrl`: có `videoKey` thì là URL tuyệt đối trên R2 (`R2_PUBLIC_URL/<key>`), không thì `/api/storage/files/:videoFileId/download` (kho cũ, không cần token, hỗ trợ `Range`). Client: URL bắt đầu bằng `http` thì dùng nguyên, không thì ghép với địa chỉ BE. `level`: `A1`–`C2`.
 
 Đăng nhập app: email + mật khẩu (`POST /api/auth/login`). Tài khoản tạo bằng Google đặt mật khẩu trước ở admin: Cài đặt → Đặt mật khẩu (`PATCH /api/auth/password`, `auth-api.md` mục 3c).
 
