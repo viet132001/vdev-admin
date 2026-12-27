@@ -22,9 +22,11 @@ Trạng thái: `DRAFT` (app không thấy) → `READY` (đã giao) → `DONE` (�
 |---|---|---|---|
 | GET | `/api/english/days` | app | Bài đã giao (không có `DRAFT`), mới nhất trước, kèm `lastScore` |
 | GET | `/api/english/days/today` | app | Bài đã giao có `dayNumber` lớn nhất, kèm lượt nộp gần nhất; `null` khi chưa có |
+| GET | `/api/english/progress` | app | Trình độ và tiến độ của chính mình (mục 7) |
 | GET | `/api/english/days/:id` | app | Chi tiết bài đã giao, `attempts` chỉ có lượt gần nhất |
 | POST | `/api/english/days/:id/attempts` | app | `{ result, durationSeconds? }` (mục 4). `400` khi bài tập không có trong bài |
 | GET | `/api/english/admin/learners` | ADMIN | Người học đã có bài, luôn có chính admin: `{ id, email, fullName, hasPassword, days, lastDayNumber }`. `hasPassword: false` = tài khoản Google chưa đặt mật khẩu, chưa đăng nhập được app. Thêm người học mới: tìm bằng `GET /api/users?search=` rồi tạo bài với `userId` |
+| GET | `/api/english/admin/progress?userId=` | ADMIN | Trình độ và tiến độ của một người học (mặc định chính admin), mục 7 |
 | GET | `/api/english/admin/days?userId=` | ADMIN | Mọi bài của một người học (mặc định chính admin), kể cả nháp |
 | GET | `/api/english/admin/days/:id` | ADMIN | Chi tiết bài của bất kỳ ai, `attempts` tối đa 50 lượt mới nhất |
 | POST | `/api/english/admin/days` | ADMIN | `{ userId?, title, level?, content, dayNumber? }` → bài `DRAFT` của người học đó (mặc định chính admin, `404` khi không có tài khoản); `dayNumber` mặc định lớn nhất + 1 của người đó; trùng ngày ⇒ `409` |
@@ -53,7 +55,12 @@ Mỗi bài trả thêm `videoUrl`: có `videoKey` thì là URL tuyệt đối tr
     { "kind": "fill", "prompt": "Can I ___ a tea?", "answer": "have", "accept": ["get"] },  // prompt có "___"
     { "kind": "order", "vi": "Bao nhiêu tiền?", "answer": "How much is it?" },        // ≥ 3 từ, app xáo từ
     { "kind": "translate", "vi": "Cảm ơn.", "answer": "Thank you.", "accept": ["Thanks."] }
-  ]                                                        // mọi bài tập có thể thêm "explain" (tiếng Việt)
+  ],                                                       // mọi bài tập có thể thêm "explain" (tiếng Việt)
+  "listening": {                                           // không bắt buộc: phần nghe ở cuối video
+    "kind": "dialogue",                                    // "story" (một người kể) | "dialogue" (hai người)
+    "title": "Busy Monday",
+    "lines": [{ "speaker": "male", "en": "Do we have a meeting today?", "vi": "…" }]  // 6–30 câu; story: một speaker, dialogue: cả male và female
+  }
 }
 ```
 
@@ -87,9 +94,29 @@ BE bỏ cờ `correct` app gửi và chấm lại theo `content`. Điểm lượ
 | Method | Đường dẫn | Body | Kết quả khi xong |
 |---|---|---|---|
 | POST | `/english/evaluate` | `{ day: { dayNumber, title, level, content }, attempt, note? }` | `EnglishEvaluation` (chưa có `note`) |
-| POST | `/english/lesson` | `{ dayNumber, level, history: [{ dayNumber, title, content, score, evaluation }], note? }` | `{ title, level, content }` (đã qua luật mục 3, Claude sửa tối đa 3 lần) |
+| POST | `/english/lesson` | `{ dayNumber, level, history: [{ dayNumber, title, content, score, evaluation }], note?, format? }` (`format`: `words` mặc định, `story`, `dialogue` ⇒ Claude viết thêm `content.listening` dùng ít nhất một nửa số từ vựng, mỗi câu ≤ 22 từ) | `{ title, level, content }` (đã qua luật mục 3, Claude sửa tối đa 3 lần) |
 | POST | `/english/video` | `{ dayNumber, title, level, content }` | `{ ok: true }`, `hasVideo: true` |
 | GET | `/english/tasks/:id` | | `{ id, kind, status: RUNNING / DONE / FAILED, step, result, error, hasVideo }` |
 | GET | `/english/video/:taskId` | | File mp4 (không cần Origin để `<video>` xem; có Origin được phép thì kèm CORS để trang tải về) |
 
-POST trả `202` kèm việc; trang hỏi lại mỗi 3 giây. Việc giữ trong RAM (tối đa 50 việc đã xong): worker khởi động lại thì mất, trang chạy lại bước đó. Video dựng theo lượt chung với các video khác, kiểu Bảng phấn 9:16 (thể loại `chalk`): mỗi từ một màn (thẻ từ đọc to bằng `ELEVENLABS_VOICE_FEMALE` + câu ví dụ), rồi ví dụ của từng cấu trúc, cuối là màn ôn; ra `~/.vdev-video/out/english/`.
+POST trả `202` kèm việc; trang hỏi lại mỗi 3 giây. Việc giữ trong RAM (tối đa 50 việc đã xong): worker khởi động lại thì mất, trang chạy lại bước đó. Video dựng theo lượt chung với các video khác, kiểu Bảng phấn 9:16 (thể loại `chalk`): mỗi từ một màn (thẻ từ đọc to bằng `ELEVENLABS_VOICE_FEMALE` + câu ví dụ), rồi ví dụ của từng cấu trúc, cuối là màn ôn; bài có `content.listening` thì dựng thêm phần nghe kiểu Podcast 9:16 (chữ đậm dần theo giọng, giọng nam / nữ của kênh Podcast) rồi ghép sau phần từ thành một file; ra `~/.vdev-video/out/english/`.
+
+## 7. Trình độ và tiến độ (`progress`)
+
+Tính ở BE (`english-progress.util.ts`, có test) từ bài đã giao và lượt nộp, không lưu riêng:
+
+```jsonc
+{
+  "level": { "current": "A2", "estimated": "A2", "readyForNext": false, "recentScore": 78 },
+  "toeic": { "min": 225, "max": 545, "estimate": 405 },    // null khi chưa nộp bài nào
+  "ielts": { "min": 3, "max": 3.5, "estimate": 3.5 },
+  "vocabulary": { "known": 114, "learned": 152 },          // từ đánh dấu đã thuộc ở lượt nộp cuối của mỗi bài / từ của các bài đã học
+  "lessons": { "done": 19, "given": 19, "attempts": 19 },
+  "streak": { "current": 19, "longest": 19, "activeDays": 19, "lastActive": "2026-12-26" }
+}
+```
+
+- `current`: bậc của bài đã học gần nhất. `recentScore`: trung bình điểm lượt nộp cuối của tối đa 5 bài gần nhất.
+- `estimated`: bằng `current`, trừ khi có ≥ 3 bài và `recentScore` < 50 thì hạ một bậc. `readyForNext`: ≥ 3 bài và `recentScore` ≥ 85.
+- TOEIC (Listening & Reading, ngưỡng CEFR của ETS) và IELTS (bảng Cambridge / IDP): lấy khoảng của bậc `estimated`, vị trí trong khoảng theo `recentScore` (50 = đầu, 100 = cuối). Chỉ là quy đổi ước lượng, không thay bài thi thật.
+- `streak`: ngày theo giờ Việt Nam có ít nhất một lượt nộp; chuỗi hiện tại còn giữ khi học hôm nay hoặc hôm qua.

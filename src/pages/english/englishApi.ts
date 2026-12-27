@@ -31,6 +31,30 @@ export interface EnglishContent {
   structures: EnglishStructure[];
   speaking: EnglishSpeaking[];
   exercises: EnglishExercise[];
+  listening?: EnglishListening;
+}
+
+export interface EnglishListening {
+  kind: 'story' | 'dialogue';
+  title: string;
+  lines: { speaker: 'male' | 'female'; en: string; vi: string }[];
+}
+
+// Kiểu video khi Claude soạn bài: phần từ + câu luôn có, phần nghe ở cuối tuỳ chọn
+export type LessonFormat = 'words' | 'story' | 'dialogue';
+export const LESSON_FORMATS: { value: LessonFormat; label: string }[] = [
+  { value: 'dialogue', label: 'Từ + hội thoại 2 người' },
+  { value: 'story', label: 'Từ + câu chuyện 1 người kể' },
+  { value: 'words', label: 'Chỉ từ + câu' }
+];
+
+export interface EnglishProgress {
+  level: { current: string | null; estimated: string | null; readyForNext: boolean; recentScore: number | null };
+  toeic: { min: number; max: number; estimate: number } | null;
+  ielts: { min: number; max: number; estimate: number } | null;
+  vocabulary: { known: number; learned: number };
+  lessons: { done: number; given: number; attempts: number };
+  streak: { current: number; longest: number; activeDays: number; lastActive: string | null };
 }
 
 export interface EnglishEvaluation {
@@ -102,6 +126,7 @@ export const listLearners = (): Promise<Learner[]> => api.get('/api/english/admi
 export const searchUsers = async (search: string): Promise<{ id: string; email: string; fullName: string; providers?: string[] }[]> =>
   (await api.get(`/api/users?${new URLSearchParams({ search, limit: '10' })}`, { noCache: true })).data;
 export const listDays = (userId: string): Promise<DaySummary[]> => api.get(`/api/english/admin/days?userId=${userId}`, { noCache: true });
+export const getProgress = (userId: string): Promise<EnglishProgress> => api.get(`/api/english/admin/progress?userId=${userId}`, { noCache: true });
 export const getDay = (id: string): Promise<EnglishDay> => api.get(`/api/english/admin/days/${id}`, { noCache: true });
 export const createDay = (userId: string, draft: LessonDraft & { dayNumber: number }): Promise<EnglishDay> => api.post('/api/english/admin/days', { ...draft, userId });
 export const updateDay = (id: string, patch: Partial<Pick<EnglishDay, 'title' | 'level' | 'content' | 'videoKey' | 'status' | 'evaluation'>>): Promise<EnglishDay> =>

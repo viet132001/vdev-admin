@@ -33,6 +33,17 @@ export const LessonView: React.FC<{ content: EnglishContent }> = ({ content }) =
         </div>
       ))}
     </div>
+    {content.listening && (
+      <div>
+        <h4 style={sectionTitle}>{content.listening.kind === 'story' ? 'Câu chuyện' : 'Hội thoại'}: {content.listening.title} ({content.listening.lines.length} câu)</h4>
+        {content.listening.lines.map((line, i) => (
+          <div key={i} style={{ padding: '4px 0', borderTop: '1px solid var(--border)', fontSize: '0.88rem' }}>
+            {content.listening?.kind === 'dialogue' && <b>{line.speaker === 'male' ? 'Nam' : 'Nữ'}: </b>}
+            {line.en} <span style={muted}>— {line.vi}</span>
+          </div>
+        ))}
+      </div>
+    )}
     <div>
       <h4 style={sectionTitle}>Luyện nói ({content.speaking.length})</h4>
       {content.speaking.map((s) => (

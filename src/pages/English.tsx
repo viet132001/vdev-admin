@@ -10,12 +10,19 @@ import { useBusy } from './tasks/agent';
 import { WORKER_COMMAND, workerHealth } from './dictation/lessonWorker';
 import { AttemptView, ContentEditor, EvaluationForm, LessonView } from './english/DayParts';
 import { LearnerBar } from './english/LearnerBar';
+import { ProgressCard } from './english/ProgressCard';
 import {
-  DAY_STATUS, LEVELS, createDay, deleteDay, getDay, historyOf, listDays, listLearners, pendingVideoTask, runTask, setPendingVideoTask, updateDay, uploadVideoFile, uploadWorkerVideo, videoSrc,
-  type DaySummary, type EnglishDay, type EnglishEvaluation, type Learner, type LessonDraft
+  DAY_STATUS, LESSON_FORMATS, LEVELS, createDay, deleteDay, getDay, historyOf, listDays, listLearners, pendingVideoTask, runTask, setPendingVideoTask, updateDay, uploadVideoFile, uploadWorkerVideo, videoSrc,
+  type DaySummary, type EnglishDay, type EnglishEvaluation, type Learner, type LessonDraft, type LessonFormat
 } from './english/englishApi';
 
 type WorkerState = 'loading' | 'online' | 'offline';
+
+const FORMAT_KEY = 'vdev_english_format';
+const savedFormat = (): LessonFormat => {
+  const saved = localStorage.getItem(FORMAT_KEY);
+  return LESSON_FORMATS.some((f) => f.value === saved) ? (saved as LessonFormat) : 'dialogue';
+};
 
 const nextNumber = (days: DaySummary[]) => Math.max(0, ...days.map((d) => d.dayNumber)) + 1;
 
@@ -33,6 +40,9 @@ export const English: React.FC = () => {
   const [step, setStep] = useState('');
   const [note, setNote] = useState('');
   const [level, setLevel] = useState('A1');
+  // Kiểu video của bài sắp soạn; nhớ lựa chọn lần trước
+  const [format, setFormat] = useState<LessonFormat>(savedFormat);
+  const pickFormat = (value: LessonFormat) => { setFormat(value); localStorage.setItem(FORMAT_KEY, value); };
   const [editing, setEditing] = useState(false);
   // Claude's evaluation not yet saved: shown in the form so it can be changed first
   const [draftEvaluation, setDraftEvaluation] = useState<EnglishEvaluation | null>(null);
@@ -136,7 +146,7 @@ export const English: React.FC = () => {
     const dayNumber = nextNumber(list);
     setStep('Claude soạn bài');
     const history = await historyOf(list);
-    const task = await runTask('lesson', { dayNumber, level: startLevel, history, note: extra }, (s) => setStep(`Claude soạn bài ngày ${dayNumber}: ${s}`));
+    const task = await runTask('lesson', { dayNumber, level: startLevel, history, note: extra, format }, (s) => setStep(`Claude soạn bài ngày ${dayNumber}: ${s}`));
     const draft = task.result as LessonDraft;
     setStep('Lưu bài nháp');
     const created = await createDay(learnerId, { ...draft, dayNumber });
@@ -200,6 +210,14 @@ export const English: React.FC = () => {
   });
 
   const offline = worker !== 'online';
+  const formatSelect = (
+    <select className="form-input" value={format} onChange={(e) => pickFormat(e.target.value as LessonFormat)} title="Phần nghe ở cuối video bài sau">
+      {LESSON_FORMATS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+    </select>
+  );
+  // Bài hoặc lượt nộp đổi thì thẻ trình độ tải lại
+  const progressVersion = (days ?? []).map((d) => `${d.id}:${d.status}:${d.lastScore}`).join();
+
   const workerCard = worker === 'offline' && (
     <div className="card" style={{ marginBottom: 16 }}>
       <p style={{ marginTop: 0 }}>Chưa kết nối được công cụ tạo bài trên máy này (Claude đánh giá, soạn bài và dựng video chạy ở đó). Nếu chưa cài, mở Terminal và chạy:</p>
@@ -237,6 +255,10 @@ export const English: React.FC = () => {
             <label className="form-label">Muốn học gì</label>
             <textarea rows={3} maxLength={2000} className="form-input" placeholder="VD: Giao tiếp đi làm, gọi món, hỏi đường" value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
+          <div className="form-group">
+            <label className="form-label">Kiểu video</label>
+            {formatSelect}
+          </div>
           <button className="btn btn-primary" disabled={offline || !!busy} onClick={firstLesson}>
             <Sparkles size={16} /> {busy === 'first' ? step || 'Đang tạo...' : 'Claude soạn bài ngày 1'}
           </button>
@@ -269,6 +291,7 @@ export const English: React.FC = () => {
           onAdd={(u) => { setLearners((old) => [...old, { ...u, hasPassword: true, days: 0, lastDayNumber: null }]); pickLearner(u.id); }}
         />
       )}
+      <ProgressCard userId={learnerId} version={progressVersion} />
       {workerCard}
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(200px, 260px) minmax(0, 1fr)', gap: 16, alignItems: 'start' }}>
         <div className="card flex flex-col" style={{ padding: 8, gap: 2 }}>
@@ -311,7 +334,8 @@ export const English: React.FC = () => {
                   {latest ? 'Claude đánh giá kết quả hôm nay (nếu chưa có), soạn bài ngày mai theo đánh giá và dựng video. Bài mới là bản nháp để bạn xem trước khi giao.' : 'Hôm nay chưa nộp kết quả. Vẫn soạn được bài mới, Claude chỉ dựa vào các bài trước.'}
                 </p>
                 <textarea rows={2} maxLength={2000} className="form-input" placeholder="Yêu cầu thêm cho bài sau (không bắt buộc)" value={note} onChange={(e) => setNote(e.target.value)} />
-                <div className="flex gap-2" style={{ marginTop: 8, alignItems: 'center' }}>
+                <div className="flex gap-2" style={{ marginTop: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <div style={{ width: 230 }}>{formatSelect}</div>
                   <button className="btn btn-primary" disabled={offline || !!busy} onClick={() => (latest ? evaluateAndNext(day) : guarded('chain', async () => {
                     const created = await writeNext(days, day.level, note);
                     setNote('');
