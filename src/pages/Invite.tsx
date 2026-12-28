@@ -125,7 +125,7 @@ export const Invite: React.FC = () => {
       <aside className="auth-aside">
         <Brand />
         <div>
-          <h1 style={{ fontSize: '2rem', margin: 0, fontWeight: 600, letterSpacing: '-0.03em' }}>Dự án nhóm</h1>
+          <h1 style={{ fontSize: '2rem', margin: 0, fontWeight: 600, letterSpacing: '-0.03em' }}>Dự án</h1>
           <p style={{ color: '#a1a1aa', marginTop: 8, maxWidth: 360 }}>
             Cùng theo dõi task, kế hoạch và tài liệu của dự án với các thành viên khác.
           </p>

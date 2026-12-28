@@ -153,7 +153,7 @@ const ProjectList: React.FC<{ onOpen: (key: string) => void; onMcp: () => void }
     <div className="flex flex-col gap-4">
       <div className="flex align-center justify-between" style={{ flexWrap: 'wrap', gap: 12 }}>
         <div>
-          <h1 style={{ margin: 0, fontSize: '1.4rem' }}>Dự án nhóm</h1>
+          <h1 style={{ margin: 0, fontSize: '1.4rem' }}>Dự án</h1>
           <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Bạn chỉ thấy các dự án mình được mời tham gia.</span>
         </div>
         <div className="flex gap-2">

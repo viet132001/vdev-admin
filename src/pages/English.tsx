@@ -231,7 +231,7 @@ export const English: React.FC = () => {
   if (!days.length) {
     return (
       <div style={{ maxWidth: 640 }}>
-        <h1 style={{ fontSize: '1.4rem', margin: '0 0 4px' }}>Học tiếng Anh</h1>
+        <h1 style={{ fontSize: '1.4rem', margin: '0 0 4px' }}>English</h1>
         <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', margin: '0 0 16px' }}>Mỗi ngày một bài trên app vdev-english: video, từ vựng, cấu trúc câu, luyện nói, bài tập.</p>
         {learners.length > 0 && (
           <LearnerBar
@@ -275,7 +275,7 @@ export const English: React.FC = () => {
   return (
     <div>
       <div className="flex gap-2" style={{ alignItems: 'center', flexWrap: 'wrap', marginBottom: 4 }}>
-        <h1 style={{ fontSize: '1.4rem', margin: 0, flex: 1 }}>Học tiếng Anh</h1>
+        <h1 style={{ fontSize: '1.4rem', margin: 0, flex: 1 }}>English</h1>
         {/* Web build of vdev-english, served beside the admin (public/learn) so it shares the login */}
         <a className="btn btn-secondary btn-sm" href={`${import.meta.env.BASE_URL}learn/`} target="_blank" rel="noreferrer">
           <ExternalLink size={14} /> Mở bản web học

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { NETWORK_ERROR_EVENT, NETWORK_OK_EVENT } from '../services/api';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { hasRole, useAuth } from '../context/AuthContext';
-import { Menu, X, CheckSquare, Headphones, Mic, Settings, TriangleAlert, Users, Clapperboard, FolderKanban, GraduationCap } from 'lucide-react';
+import { Menu, X, CheckSquare, Settings, TriangleAlert, Users, FolderKanban, GraduationCap } from 'lucide-react';
 import { SettingsModal } from './SettingsModal';
 import { UserAvatar } from './UserAvatar';
 import { NotificationButton, NotificationPanel, useUnreadNotifications } from './NotificationBell';
@@ -51,15 +51,13 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
 
   const navItems = [
     // Tổng quan, Tài chính, Khoản nợ, Khóa học are temporarily hidden.
+    // Quản lý page (/dictation), Podcast, Xưởng hoạt hình (/animation) are hidden for now but stay routable;
+    // /studio and /story likewise.
     // Invited (non-admin) users only work in team projects
     ...(hasRole(user, 'ADMIN') ? [{ path: '/tasks', label: 'Công việc (Tasks)', icon: CheckSquare }] : []),
-    { path: '/projects', label: 'Dự án nhóm', icon: FolderKanban },
+    { path: '/projects', label: 'Dự án', icon: FolderKanban },
     ...(hasRole(user, 'ADMIN') ? [
-      { path: '/dictation', label: 'Quản lý page', icon: Headphones },
-      { path: '/podcast', label: 'Podcast', icon: Mic },
-      { path: '/english', label: 'Học tiếng Anh', icon: GraduationCap },
-      // /studio and /story stay routable but are replaced in the menu by the asset-driven studio
-      { path: '/animation', label: 'Xưởng hoạt hình', icon: Clapperboard },
+      { path: '/english', label: 'English', icon: GraduationCap },
       { path: '/users', label: 'Người dùng', icon: Users }
     ] : []),
   ];
