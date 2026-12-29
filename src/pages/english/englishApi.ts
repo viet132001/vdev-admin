@@ -137,13 +137,22 @@ export const deleteDay = (id: string) => api.delete(`/api/english/admin/days/${i
 export const videoSrc = (day: { videoUrl: string | null }) => (!day.videoUrl ? null : /^https?:/.test(day.videoUrl) ? day.videoUrl : `${API_BASE}${day.videoUrl}`);
 export const workerVideoSrc = (taskId: string) => `${WORKER_URL}/english/video/${taskId}`;
 
-// Chạy một việc ở worker rồi chờ xong; onStep nhận từng bước để hiện trên nút
-export const runTask = async (path: string, body: unknown, onStep: (step: string) => void): Promise<WorkerTask> => {
-  let task: WorkerTask = await call(`/english/${path}`, 'POST', body);
+// Chạy một việc ở worker rồi chờ xong; onStep nhận từng bước để hiện trên nút. onStart gets the task id as soon as
+// the worker accepts it, so a page left mid-way can pick the task up again (followTask)
+export const runTask = async (path: string, body: unknown, onStep: (step: string) => void, onStart?: (taskId: string) => void): Promise<WorkerTask> => {
+  const task: WorkerTask = await call(`/english/${path}`, 'POST', body);
+  onStart?.(task.id);
+  return followTask(task, onStep);
+};
+
+export const getTask = (id: string): Promise<WorkerTask> => call(`/english/tasks/${id}`);
+
+export const followTask = async (start: WorkerTask, onStep: (step: string) => void): Promise<WorkerTask> => {
+  let task = start;
   while (task.status === 'RUNNING') {
     onStep(task.step);
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-    task = await call(`/english/tasks/${task.id}`);
+    task = await getTask(task.id);
   }
   if (task.status === 'FAILED') throw new Error(task.error || 'Worker báo lỗi');
   return task;

@@ -1,6 +1,6 @@
 // Học tiếng Anh mỗi ngày: một bài một ngày, học trên app vdev-english. Ở đây xem kết quả nộp, nhờ Claude đánh giá
 // rồi soạn bài hôm sau theo đánh giá, dựng video Bảng phấn và giao bài. Claude và video chạy ở worker vdev-video.
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Clapperboard, ExternalLink, Pencil, Upload, RotateCcw, Send, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import { getErrorMessage } from '../services/api';
@@ -12,7 +12,7 @@ import { AttemptView, ContentEditor, EvaluationForm, LessonView } from './englis
 import { LearnerBar } from './english/LearnerBar';
 import { ProgressCard } from './english/ProgressCard';
 import {
-  DAY_STATUS, LESSON_FORMATS, LEVELS, createDay, deleteDay, getDay, historyOf, listDays, listLearners, pendingVideoTask, runTask, setPendingVideoTask, updateDay, uploadVideoFile, uploadWorkerVideo, videoSrc,
+  DAY_STATUS, LESSON_FORMATS, LEVELS, createDay, deleteDay, getDay, historyOf, listDays, listLearners, pendingVideoTask, runTask, getTask, followTask, setPendingVideoTask, updateDay, uploadVideoFile, uploadWorkerVideo, videoSrc,
   type DaySummary, type EnglishDay, type EnglishEvaluation, type Learner, type LessonDraft, type LessonFormat
 } from './english/englishApi';
 
@@ -110,6 +110,37 @@ export const English: React.FC = () => {
 
   useEffect(() => { if (day) setLevel(day.level); }, [day]);
 
+  // A render started before the page was left keeps going in the worker: follow it again and upload when done
+  const [videoNote, setVideoNote] = useState('');
+  const resumed = useRef(new Set<string>());
+  useEffect(() => {
+    setVideoNote('');
+    if (!day || day.videoUrl || worker !== 'online' || busy) return;
+    const taskId = pendingVideoTask(day.id);
+    if (!taskId || resumed.current.has(taskId)) return;
+    resumed.current.add(taskId);
+    const target = day;
+    getTask(taskId).then((task) => {
+      if (task.status === 'RUNNING') {
+        guarded('video', async () => {
+          await followTask(task, (s) => setStep(s));
+          await sendVideo(target, () => uploadWorkerVideo(taskId, target.id));
+          await refresh(target.id);
+        }, 'Chưa dựng được video');
+      } else if (task.status === 'FAILED') {
+        setPendingVideoTask(target.id, null);
+        setVideoNote(`Lần dựng trước bị lỗi: ${task.error || 'không rõ'}`);
+      } else if (!task.hasVideo) {
+        setPendingVideoTask(target.id, null);
+      }
+    }).catch(() => {
+      // Worker restarted since: the task is gone, so the render has to be started again
+      setPendingVideoTask(target.id, null);
+      setVideoNote('Worker đã khởi động lại nên lần dựng trước không còn. Bấm Dựng video để dựng lại.');
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [day?.id, day?.videoUrl, worker]);
+
   const refresh = async (id: string) => {
     await Promise.all([loadDays(), loadDay(id)]);
   };
@@ -156,8 +187,8 @@ export const English: React.FC = () => {
 
   const buildVideo = async (target: { id: string; dayNumber: number; title: string; level: string; content: EnglishDay['content'] }) => {
     setStep('Dựng video');
-    const task = await runTask('video', { dayNumber: target.dayNumber, title: target.title, level: target.level, content: target.content }, (s) => setStep(s));
-    setPendingVideoTask(target.id, task.id);
+    // The task id is kept from the start: leaving the page mid-render lets it pick the render up again
+    const task = await runTask('video', { dayNumber: target.dayNumber, title: target.title, level: target.level, content: target.content }, (s) => setStep(s), (id) => setPendingVideoTask(target.id, id));
     await sendVideo(target, () => uploadWorkerVideo(task.id, target.id));
   };
 
@@ -369,6 +400,7 @@ export const English: React.FC = () => {
                   }} />
                 </label>
               </div>
+              {videoNote && !busy && <p style={{ margin: '0 0 8px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>{videoNote}</p>}
               {src ? <video src={src} controls style={{ width: '100%', maxWidth: 320, borderRadius: 'var(--radius-sm)' }} /> : <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>Chưa có video. App vẫn học được các phần khác.</p>}
             </div>
 
