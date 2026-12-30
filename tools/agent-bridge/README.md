@@ -30,7 +30,7 @@ pnpm agent
 
 ## Nhân vật
 
-`avatar/avatar.glb` **không được commit**: model Sarah lấy từ game Zenless Zone Zero (bản quyền HoYoverse) mà repo này public. File nằm trên máy, cầu nối gửi cho trang; trang giữ một bản trong trình duyệt (Cache Storage) nên nhân vật vẫn hiện khi cầu nối tắt. Tạo lại từ file Blender (24 MB → 0,66 MB):
+`avatar/avatar.glb` **không được commit**: model Sarah lấy từ game Zenless Zone Zero (bản quyền HoYoverse) mà repo này public. Trang lấy nhân vật từ bản lưu trong trình duyệt, rồi tới ghi chú riêng của tài khoản (chọn file một lần ngay trên trang), rồi tới cầu nối; nên nhân vật hiện cả khi cầu nối tắt. Tạo lại từ file Blender (24 MB → 0,66 MB):
 
 ```bash
 blender -b --factory-startup -P tools/agent-bridge/avatar/export_sarah.py -- Sarah_V1.blend raw.glb
