@@ -143,9 +143,7 @@ export const AiAgent: React.FC = () => {
   return (
     <div className="ai-shell">
       <section className="ai-stage">
-        {health?.avatar && <AvatarStage onReady={onAvatar} />}
-        {health && !health.avatar && <div className="ai-stage-note">Chưa có file nhân vật. Xem tools/agent-bridge/README.md.</div>}
-        {health === undefined && <div className="ai-stage-note"><span className="spinner" /> Đang kết nối...</div>}
+        <AvatarStage online={health === undefined ? undefined : !!health?.avatar} onReady={onAvatar} />
       </section>
 
       <section className="ai-chat">
@@ -166,18 +164,16 @@ export const AiAgent: React.FC = () => {
         </header>
 
         <div className="ai-list" ref={list} aria-live="polite">
-          {health === null && (
+          {!health && (health === null || NEEDS_PERMISSION) && (
             <div className="ai-setup">
               <b>Bật cầu nối trên máy này</b>
               <span>Trang này nói chuyện với Claude Code hoặc Codex đã đăng nhập trên máy bạn. Mở terminal ở thư mục vdev-admin rồi chạy:</span>
               <CopyBlock text={BRIDGE_COMMAND} />
               <span>Trang tự kết nối khi cầu nối chạy.</span>
-            </div>
-          )}
-          {NEEDS_PERMISSION && !health && (
-            <div className="ai-setup">
-              <b>Cho phép trình duyệt</b>
-              <span>Nếu trình duyệt hỏi quyền truy cập ứng dụng hoặc mạng trên thiết bị này, hãy bấm Cho phép. Lỡ chặn thì mở biểu tượng cạnh thanh địa chỉ để bật lại rồi tải lại trang.</span>
+              {NEEDS_PERMISSION && <>
+                <b>Cho phép trình duyệt</b>
+                <span>Nếu trình duyệt hỏi quyền truy cập ứng dụng hoặc mạng trên thiết bị này, hãy bấm Cho phép. Lỡ chặn thì mở biểu tượng cạnh thanh địa chỉ để bật lại rồi tải lại trang.</span>
+              </>}
             </div>
           )}
           {online && !messages.length && (
