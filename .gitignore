@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local avatar model (game asset, not ours to publish)
+tools/agent-bridge/avatar/*.glb

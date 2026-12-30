@@ -9,3 +9,4 @@ declare module 'vanta/dist/*' {
   const start: ((options: VantaOptions) => VantaEffect) | { default: (options: VantaOptions) => VantaEffect };
   export default start;
 }
+declare module 'three/examples/jsm/*';

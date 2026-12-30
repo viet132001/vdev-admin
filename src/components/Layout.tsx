@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { NETWORK_ERROR_EVENT, NETWORK_OK_EVENT } from '../services/api';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { hasRole, useAuth } from '../context/AuthContext';
-import { Menu, X, CheckSquare, Settings, TriangleAlert, Users, FolderKanban, GraduationCap } from 'lucide-react';
+import { Menu, X, CheckSquare, Settings, TriangleAlert, Users, FolderKanban, GraduationCap, Bot } from 'lucide-react';
 import { SettingsModal } from './SettingsModal';
 import { UserAvatar } from './UserAvatar';
 import { NotificationButton, NotificationPanel, useUnreadNotifications } from './NotificationBell';
@@ -57,6 +57,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
     ...(hasRole(user, 'ADMIN') ? [{ path: '/tasks', label: 'Công việc (Tasks)', icon: CheckSquare }] : []),
     { path: '/projects', label: 'Dự án', icon: FolderKanban },
     ...(hasRole(user, 'ADMIN') ? [
+      { path: '/ai-agent', label: 'AI Agent', icon: Bot },
       { path: '/english', label: 'English', icon: GraduationCap },
       { path: '/users', label: 'Người dùng', icon: Users }
     ] : []),
