@@ -98,7 +98,7 @@ function App() {
           <Route path="/liabilities" element={<ProtectedRoute roles={['ADMIN']}><Liabilities /></ProtectedRoute>} />
           <Route path="/learning" element={<ProtectedRoute roles={['ADMIN']}><Learning /></ProtectedRoute>} />
           <Route path="/tasks" element={<ProtectedRoute roles={['ADMIN']}><Tasks /></ProtectedRoute>} />
-          <Route path="/ai-agent" element={<ProtectedRoute roles={['ADMIN']}><AiAgent /></ProtectedRoute>} />
+          <Route path="/ai-agent" element={<ProtectedRoute><AiAgent /></ProtectedRoute>} />
           <Route path="/projects" element={<ProtectedRoute><Projects /></ProtectedRoute>} />
           <Route path="/studio" element={<ProtectedRoute roles={['ADMIN']}><Studio /></ProtectedRoute>} />
           <Route path="/story" element={<ProtectedRoute roles={['ADMIN']}><Story /></ProtectedRoute>} />

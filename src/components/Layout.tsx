@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { hasRole, useAuth } from '../context/AuthContext';
 import { Menu, X, CheckSquare, Settings, TriangleAlert, Users, FolderKanban, GraduationCap, Bot } from 'lucide-react';
 import { SettingsModal } from './SettingsModal';
+import { SarahCall } from './SarahCall';
 import { UserAvatar } from './UserAvatar';
 import { NotificationButton, NotificationPanel, useUnreadNotifications } from './NotificationBell';
 
@@ -29,6 +30,8 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
   const [offline, setOffline] = useState(false);
   const [unread, setUnread] = useUnreadNotifications(!!user);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [calling, setCalling] = useState(false);
+  const away = !!user && location.pathname !== '/ai-agent';
   const closeNotifications = useCallback(() => setNotificationsOpen(false), []);
   const toggleNotifications = () => { setNotificationsOpen((v) => !v); setIsSidebarOpen(false); };
 
@@ -53,11 +56,11 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
     // Tổng quan, Tài chính, Khoản nợ, Khóa học are temporarily hidden.
     // Quản lý page (/dictation), Podcast, Xưởng hoạt hình (/animation) are hidden for now but stay routable;
     // /studio and /story likewise.
-    // Invited (non-admin) users only work in team projects
+    // Invited (non-admin) users only work in team projects and the AI Agent
     ...(hasRole(user, 'ADMIN') ? [{ path: '/tasks', label: 'Công việc (Tasks)', icon: CheckSquare }] : []),
     { path: '/projects', label: 'Dự án', icon: FolderKanban },
+    { path: '/ai-agent', label: 'AI Agent', icon: Bot },
     ...(hasRole(user, 'ADMIN') ? [
-      { path: '/ai-agent', label: 'AI Agent', icon: Bot },
       { path: '/english', label: 'English', icon: GraduationCap },
       { path: '/users', label: 'Người dùng', icon: Users }
     ] : []),
@@ -120,8 +123,9 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
               <Link
                 key={item.path}
                 to={item.path}
+                state={calling && item.path === '/ai-agent' ? { called: true } : undefined}
                 onClick={() => setIsSidebarOpen(false)}
-                className={`nav-item ${isActive ? 'active' : ''}`}
+                className={`nav-item ${isActive ? 'active' : ''} ${calling && item.path === '/ai-agent' ? 'nav-calling' : ''}`}
                 aria-current={isActive ? 'page' : undefined}
               >
                 <Icon size={16} />
@@ -162,6 +166,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
         {children}
       </main>
 
+      <SarahCall away={away} calling={calling} onCalling={setCalling} onOpen={() => navigate('/ai-agent', { state: { called: true } })} />
       {notificationsOpen && <NotificationPanel unread={unread} onUnread={setUnread} onClose={closeNotifications} />}
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} onLogout={handleLogout} />}
     </div>

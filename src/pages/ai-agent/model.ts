@@ -1,9 +1,10 @@
 // Where the character's file comes from. It isn't ours to publish and this repo is public, so it is never part of the site:
-// it lives in a private note of the signed-in account (GET /api/notes only returns the owner's), with a copy in this browser.
-import { api } from '../../services/api';
+// it lives in a note of an admin, which the BE hands to every signed-in account, with a copy in this browser.
+import { api, authFetch } from '../../services/api';
 import { BRIDGE_URL } from './bridge';
 
 const KEPT_KEY = `${BRIDGE_URL}/avatar`;
+// The BE looks the note up by this title (shared-character.controller.ts)
 const NOTE_TITLE = 'VDEV AI Agent: nhân vật 3D (đừng xoá)';
 /** Base64 adds a third and the BE takes 10 MB of JSON */
 const MAX_BYTES = 6 * 1024 * 1024;
@@ -27,10 +28,26 @@ const fromBase64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCo
 const modelNotes = async (): Promise<{ id: string }[]> =>
   (await api.get('/api/notes', { noCache: true })).filter((n: { title: string }) => n.title === NOTE_TITLE);
 
-/** This browser's copy, else the account's; null when neither has one */
+/** The one everybody sees; null when no admin has saved any */
+const sharedModel = async (): Promise<ArrayBuffer | null> => {
+  const res = await authFetch('/api/ai-agent/character');
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error('Không tải được nhân vật');
+  const file = await res.arrayBuffer();
+  await keep(file);
+  return file;
+};
+
+/** This browser's copy, else the shared one, else the account's own; null when there is none */
 export const loadModel = async (): Promise<ArrayBuffer | null> => {
   const local = await kept();
-  if (local) return local;
+  if (local) {
+    // A replaced character shows on the next visit; an unchanged one only costs a 304
+    sharedModel().catch(() => {});
+    return local;
+  }
+  const shared = await sharedModel();
+  if (shared) return shared;
   for (const { id } of await modelNotes()) {
     const content = (await api.get(`/api/notes/${id}`, { noCache: true })).noteBlocks?.[0]?.content;
     if (!content) continue;
@@ -50,7 +67,7 @@ export const downloadModel = async () => {
   return file;
 };
 
-/** Saves a picked .glb to the account, so every device signed in to it shows the character */
+/** Saves a picked .glb to the account, so everyone signed in sees the character */
 export const saveModel = async (picked: File) => {
   if (picked.size > MAX_BYTES) throw new Error('File tối đa 6 MB.');
   const file = await picked.arrayBuffer();
