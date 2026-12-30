@@ -30,10 +30,21 @@ export const bridgeHealth = async (): Promise<BridgeHealth | null> => {
   } catch { return null; }
 };
 
-export const loadAvatarFile = async () => {
-  const res = await fetch(`${BRIDGE_URL}/avatar`);
+const AVATAR_URL = `${BRIDGE_URL}/avatar`;
+const openStore = () => caches.open('vdev-avatar');
+
+/** The copy kept from an earlier visit */
+export const keptAvatar = async (): Promise<ArrayBuffer | null> => {
+  try { return (await (await (await openStore()).match(AVATAR_URL))?.arrayBuffer()) ?? null; } catch { return null; }
+};
+
+/** Kept in this browser only (the model isn't ours to publish), so the character shows even with the bridge off */
+export const downloadAvatar = async () => {
+  const res = await fetch(AVATAR_URL);
   if (!res.ok) throw new Error('Không tải được nhân vật');
-  return res.arrayBuffer();
+  const file = await res.arrayBuffer();
+  try { await (await openStore()).put(AVATAR_URL, new Response(file)); } catch { /* private window or full disk: works until the tab closes */ }
+  return file;
 };
 
 interface ChatRequest { agent: AgentId; message: string; sessionId: string | null; write: boolean }
