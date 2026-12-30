@@ -3,12 +3,15 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { zoneOf, type Zone } from './touch';
 
 export type Mood = 'neutral' | 'happy' | 'sad' | 'angry' | 'surprised' | 'shy' | 'wink';
 export type Activity = 'idle' | 'listening' | 'thinking';
 
 export interface Avatar {
   setMood: (mood: Mood) => void;
+  /** A passing expression on top of the mood */
+  react: (mood: Mood) => void;
   setActivity: (activity: Activity) => void;
   /** Queues text for the mouth; `rate` is characters per second */
   speak: (text: string, rate?: number) => void;
@@ -32,6 +35,9 @@ const MOODS: Record<Mood, Shapes> = {
 };
 // A closed smile fits a short reaction, not a whole paragraph: the eyes open again after this long
 const EYES_SHUT_MS = 1600;
+const REACTION_MS = 2200;
+/** How far a finger strokes the head before it counts as a pat */
+const PAT_PX = 60;
 
 const VISEMES: Record<string, Shapes> = {
   a: { Fac_Mth_AaTalk: 0.9 }, e: { Fac_Mth_Ee: 0.75 }, i: { Fac_Mth_Ii: 0.8 }, y: { Fac_Mth_Ii: 0.8 },
@@ -42,6 +48,13 @@ const CLOSED_LIPS = /[mbp]/;
 
 const damp = (from: number, to: number, speed: number, dt: number) => to + (from - to) * Math.exp(-speed * dt);
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+
+/** All joints of one strand share a name; both earrings move together */
+const chainOf = (bone: string) => (/Earring/.test(bone) ? 'earring' : bone.replace(/_\d+$/, ''));
+const spring = (s: { to: number; at: number; v: number }, stiff: number, drag: number, dt: number) => {
+  s.v += ((s.to - s.at) * stiff - s.v * drag) * dt;
+  s.at += s.v * dt;
+};
 
 /** Cel shading in three steps, like the game the model was made for */
 const toonRamp = () => {
@@ -91,7 +104,7 @@ const turnEuler = new THREE.Euler();
 const turnQuat = new THREE.Quaternion();
 const moveVec = new THREE.Vector3();
 
-export const createAvatar = async (canvas: HTMLCanvasElement, data: ArrayBuffer): Promise<Avatar> => {
+export const createAvatar = async (canvas: HTMLCanvasElement, data: ArrayBuffer, onTouch: (zone: Zone) => void): Promise<Avatar> => {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const gltf: any = await new Promise((resolve, reject) => loader.parse(data, '', resolve, reject));
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
@@ -113,8 +126,16 @@ export const createAvatar = async (canvas: HTMLCanvasElement, data: ArrayBuffer)
     if (o.isBone) joints.set(o.name, new Joint(o));
   });
   const faces: any[] = [];
+  const parts = new Map<any, string>();
   for (const mesh of meshes) {
     const { map, name } = mesh.material;
+    parts.set(mesh, name);
+    // This three.js reads packed weights as whole numbers when it raycasts a skinned mesh
+    const packed = mesh.geometry.attributes.skinWeight;
+    if (packed.normalized) {
+      const most = packed.array instanceof Uint8Array ? 255 : 65535;
+      mesh.geometry.setAttribute('skinWeight', new THREE.BufferAttribute(Float32Array.from(packed.array as ArrayLike<number>, (w) => w / most), 4));
+    }
     mesh.material.dispose();
     map.anisotropy = 4;
     // Flat colour on the face: stepped shadows across a nose this small look like dirt
@@ -134,8 +155,8 @@ export const createAvatar = async (canvas: HTMLCanvasElement, data: ArrayBuffer)
   // Loose parts swing by how far down their chain they sit
   const loose = [...joints].flatMap(([name, j]) => {
     const hair = /^Ctr_[BLRT]_Hair[A-C]?_0?(\d)/.exec(name);
-    if (hair) return [{ j, give: 0.12 + Number(hair[1]) * 0.05, phase: j.bone.position.x * 9 + Number(hair[1]) * 0.6 }];
-    if (/^Earrings_01/.test(name)) return [{ j, give: 0.9, phase: 0 }];
+    if (hair) return [{ j, chain: chainOf(name), give: 0.12 + Number(hair[1]) * 0.05, phase: j.bone.position.x * 9 + Number(hair[1]) * 0.6 }];
+    if (/^Earrings_01|^Ctr_R_Earrings[AB]_01/.test(name)) return [{ j, chain: 'earring', give: 0.9, phase: 0 }];
     return [];
   });
 
@@ -178,17 +199,60 @@ export const createAvatar = async (canvas: HTMLCanvasElement, data: ArrayBuffer)
   };
   window.addEventListener('pointermove', onPointer, { passive: true });
 
-  // ---- touch: a pat on the hair, a tap on the face, a poke below ----
+  // ---- touch: finds the bone under the finger; hair follows a drag, a stroke over the head is a pat ----
   let nod = 0;
-  const react = (next: Mood) => { mood = next; moodAt = performance.now(); nod = 1; };
-  const onTap = (e: PointerEvent) => {
+  let reaction: { mood: Mood; until: number } | null = null;
+  const ray = new THREE.Raycaster();
+  const pick = (e: PointerEvent) => {
     const box = canvas.getBoundingClientRect();
-    const y = (e.clientY - box.top) / box.height;
-    const before = mood;
-    react(y < 0.3 ? 'shy' : y < 0.52 ? 'wink' : 'surprised');
-    window.setTimeout(() => { if (performance.now() - moodAt > 1700) mood = before === 'wink' ? 'neutral' : before; }, 1800);
+    ray.setFromCamera({ x: ((e.clientX - box.left) / box.width) * 2 - 1, y: 1 - ((e.clientY - box.top) / box.height) * 2 }, camera);
+    const hit = ray.intersectObjects(meshes, false)[0];
+    if (!hit) return null;
+    const { skinIndex, skinWeight } = hit.object.geometry.attributes;
+    const at = hit.face.a * 4;
+    let main = 0;
+    for (let k = 1; k < 4; k++) if (skinWeight.array[at + k] > skinWeight.array[at + main]) main = k;
+    const bone = hit.object.skeleton.bones[skinIndex.array[at + main]].name;
+    return { bone, side: Math.sign(hit.point.x), zone: zoneOf(parts.get(hit.object) || '', bone, hit.point) };
   };
-  canvas.addEventListener('pointerdown', onTap);
+  const held = { on: false, zone: 'clothes' as Zone, fromX: 0, lastX: 0, lastY: 0, stroked: 0 };
+  // Springs: `pull` is the grabbed strand, `twist` the body turning away, `lean` the head going into the hand
+  const pull = { chain: '', to: 0, at: 0, v: 0 };
+  const twist = { to: 0, at: 0, v: 0 };
+  const lean = { to: 0, at: 0 };
+  const onDown = (e: PointerEvent) => {
+    const hit = pick(e);
+    if (!hit) return;
+    Object.assign(held, { on: true, zone: hit.zone, fromX: e.clientX, lastX: e.clientX, lastY: e.clientY, stroked: 0 });
+    canvas.setPointerCapture(e.pointerId);
+    pull.chain = chainOf(hit.bone);
+    if (hit.zone === 'earring') pull.v = 9 * (hit.side || 1);
+    else if (hit.zone === 'head') nod = 1;
+    else if (hit.zone !== 'hair') twist.v = -1.6 * (hit.side || 1);
+    onTouch(hit.zone);
+  };
+  const onDrag = (e: PointerEvent) => {
+    if (!held.on) return;
+    const width = canvas.clientWidth;
+    if (held.zone === 'hair' || held.zone === 'earring') pull.to = clamp(((e.clientX - held.fromX) / width) * 3, -1, 1);
+    if (held.zone === 'sleeve' || held.zone === 'clothes') twist.to = clamp(((e.clientX - held.fromX) / width) * 0.4, -0.12, 0.12);
+    if (held.zone === 'head') {
+      const box = canvas.getBoundingClientRect();
+      lean.to = clamp(((e.clientX - box.left) / box.width - 0.5) * -0.6, -0.14, 0.14);
+      const before = held.stroked;
+      held.stroked += Math.hypot(e.clientX - held.lastX, e.clientY - held.lastY);
+      if (before < PAT_PX && held.stroked >= PAT_PX) onTouch('pat');
+      // Eyes stay shut for as long as the hand keeps moving
+      if (held.stroked >= PAT_PX) { reaction = { mood: 'happy', until: performance.now() + REACTION_MS }; moodAt = performance.now(); }
+    }
+    held.lastX = e.clientX;
+    held.lastY = e.clientY;
+  };
+  const onUp = () => { held.on = false; pull.to = 0; twist.to = 0; lean.to = 0; };
+  canvas.addEventListener('pointerdown', onDown);
+  canvas.addEventListener('pointermove', onDrag);
+  canvas.addEventListener('pointerup', onUp);
+  canvas.addEventListener('pointercancel', onUp);
 
   // ---- mouth ----
   let queue = '';
@@ -216,11 +280,16 @@ export const createAvatar = async (canvas: HTMLCanvasElement, data: ArrayBuffer)
     const now = performance.now();
     const still = calm.matches ? 0.25 : 1;
     step(dt);
+    if (reaction && now > reaction.until) reaction = null;
+    const face = reaction?.mood ?? mood;
+    spring(pull, 130, 7, dt);
+    spring(twist, 90, 9, dt);
+    lean.at = damp(lean.at, lean.to, 6, dt);
 
     // Face
     for (const k of Object.keys(target)) target[k] = 0;
-    Object.assign(target, MOODS[mood]);
-    if ((mood === 'happy' || mood === 'wink') && now - moodAt > EYES_SHUT_MS) {
+    Object.assign(target, MOODS[face]);
+    if ((face === 'happy' || face === 'wink') && now - moodAt > EYES_SHUT_MS) {
       target.Fac_Eye_L_Wink = 0;
       target.Fac_Eye_R_Wink = 0;
     }
@@ -274,12 +343,12 @@ export const createAvatar = async (canvas: HTMLCanvasElement, data: ArrayBuffer)
     const breath = Math.sin(t * 1.7) * still;
     const sway = Math.sin(t * 0.55) * still;
     const beat = talking * still;
-    const tilt = (mood === 'shy' ? 0.1 : 0) + (activity === 'listening' ? 0.07 : 0) + sway * 0.015 + Math.sin(t * 2.3) * 0.025 * beat;
+    const tilt = (face === 'shy' ? 0.1 : 0) + lean.at + (activity === 'listening' ? 0.07 : 0) + sway * 0.015 + Math.sin(t * 2.3) * 0.025 * beat;
     shapes.tilt = damp(shapes.tilt || 0, tilt, 4, dt);
-    const droop = damp(shapes.droop || 0, mood === 'sad' ? 0.12 : 0, 3, dt);
+    const droop = damp(shapes.droop || 0, face === 'sad' ? 0.12 : 0, 3, dt);
     shapes.droop = droop;
-    waist?.turn(0, sway * 0.02, sway * 0.012);
-    chest?.turn(breath * 0.012, look.x * 0.06, 0);
+    waist?.turn(0, sway * 0.02 + twist.at * 0.6, sway * 0.012);
+    chest?.turn(breath * 0.012, look.x * 0.06 + twist.at, 0);
     const pitch = look.y * 0.16 + droop + Math.sin(t * 3.1) * 0.03 * beat + Math.sin(nod * Math.PI) * 0.1;
     neck?.turn(pitch * 0.4, look.x * 0.14, shapes.tilt * 0.4);
     head?.turn(pitch * 0.6, look.x * 0.24, shapes.tilt * 0.6);
@@ -297,9 +366,9 @@ export const createAvatar = async (canvas: HTMLCanvasElement, data: ArrayBuffer)
       swing.z = clamp(swing.z + swing.vz * dt, -0.6, 0.6);
       swing.x = clamp(swing.x + swing.vx * dt, -0.6, 0.6);
     }
-    for (const { j, give, phase } of loose) {
+    for (const { j, chain, give, phase } of loose) {
       const wind = Math.sin(t * 1.2 + phase) * 0.05 * still;
-      j.turn((swing.x + wind * 0.5) * give, 0, (-swing.z + wind) * give);
+      j.turn((swing.x + wind * 0.5) * give, 0, (-swing.z + wind + pull.at * (chain === pull.chain ? 1.6 : 0.2)) * give);
     }
   };
   const swing = { x: 0, z: 0, vx: 0, vz: 0 };
@@ -319,7 +388,14 @@ export const createAvatar = async (canvas: HTMLCanvasElement, data: ArrayBuffer)
   raf = requestAnimationFrame(tick);
 
   return {
-    setMood: (next) => { if (next !== mood) react(next); },
+    setMood: (next) => {
+      reaction = null;
+      if (next === mood) return;
+      mood = next;
+      moodAt = performance.now();
+      nod = 1;
+    },
+    react: (next) => { moodAt = performance.now(); reaction = { mood: next, until: moodAt + REACTION_MS }; },
     setActivity: (next) => { activity = next; },
     speak: (text, rate = 15) => {
       charsPerSecond = rate;
@@ -331,7 +407,10 @@ export const createAvatar = async (canvas: HTMLCanvasElement, data: ArrayBuffer)
       cancelAnimationFrame(raf);
       resizer.disconnect();
       window.removeEventListener('pointermove', onPointer);
-      canvas.removeEventListener('pointerdown', onTap);
+      canvas.removeEventListener('pointerdown', onDown);
+      canvas.removeEventListener('pointermove', onDrag);
+      canvas.removeEventListener('pointerup', onUp);
+      canvas.removeEventListener('pointercancel', onUp);
       scene.traverse((o: any) => {
         if (!o.isMesh) return;
         o.geometry.dispose();
