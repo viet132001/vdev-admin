@@ -7,12 +7,21 @@ const plain = (text: string) => text
   .replace(/```[\s\S]*?(```|$)/g, ' ').replace(/https?:\/\/\S+/g, ' ')
   .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`#>|]/g, '').replace(/^\s*[-•]\s+/gm, '');
 
-/** Women's voices of iOS / macOS, Edge and Android; Windows only ships a man's, so that one is pitched up */
+/** Women's voices of iOS / macOS and Edge come first; the man's voice Windows ships is never hers */
 const HERS = /Linh|HoaiMy|Hoài My|female/i;
 const HIS = /Microsoft An\b|NamMinh|Nam Minh/i;
 const voiceFor = (lang: string) => {
-  const fits = speechSynthesis.getVoices().filter((v) => v.lang.replace('_', '-').startsWith(lang.slice(0, 2)));
+  const fits = speechSynthesis.getVoices().filter((v) => v.lang.replace('_', '-').startsWith(lang.slice(0, 2)) && !HIS.test(v.name));
   return fits.find((v) => HERS.test(v.name)) || fits[0];
+};
+
+/** Tells whether this browser has a Vietnamese voice that suits her; the list can arrive late */
+export const watchVoice = (tell: (has: boolean) => void) => {
+  if (!canSpeak()) return () => {};
+  const check = () => tell(!!voiceFor('vi-VN'));
+  check();
+  speechSynthesis.addEventListener('voiceschanged', check);
+  return () => speechSynthesis.removeEventListener('voiceschanged', check);
 };
 
 const VIETNAMESE = /[ăâđêôơưàáảãạèéẻẽẹìíỉĩịòóỏõọùúủũụỳýỷỹỵ]/i;
@@ -49,7 +58,6 @@ export class Voice {
     // An English voice reading Vietnamese is noise: move the lips and leave it to the text
     if (!voice) { this.avatar()?.speak(text); return; }
     line.voice = voice;
-    line.pitch = HIS.test(voice.name) ? 1.5 : 1.1;
     let moving = false;
     const move = () => {
       if (moving) return;

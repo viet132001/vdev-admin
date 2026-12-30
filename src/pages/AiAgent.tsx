@@ -6,7 +6,7 @@ import type { Avatar } from './ai-agent/avatar';
 import {
   AGENTS, BRIDGE_COMMAND, NEEDS_PERMISSION, bridgeHealth, readReply, sendChat, toolLabel, withoutImages, type AgentId, type BridgeHealth, type ChatEvent
 } from './ai-agent/bridge';
-import { Voice, canSpeak } from './ai-agent/voice';
+import { Voice, watchVoice } from './ai-agent/voice';
 import { CopyBlock } from './projects/McpConnectModal';
 import { Markdown } from './tasks/PlanPanel';
 
@@ -30,7 +30,9 @@ export const AiAgent: React.FC = () => {
   const [chats, setChats] = useState<Chats>(readChats);
   const [draft, setDraft] = useState('');
   const [write, setWrite] = useState(false);
-  const [voiceOn, setVoiceOn] = useState(() => canSpeak() && localStorage.getItem(VOICE_KEY) !== '0');
+  const [voiceOn, setVoiceOn] = useState(() => localStorage.getItem(VOICE_KEY) === '1');
+  const [hasVoice, setHasVoice] = useState(false);
+  useEffect(() => watchVoice(setHasVoice), []);
   const [running, setRunning] = useState(false);
   const [noMcp, setNoMcp] = useState(false);
   const avatar = useRef<Avatar | null>(null);
@@ -161,7 +163,7 @@ export const AiAgent: React.FC = () => {
             ))}
           </div>
           <span style={{ flex: 1 }} />
-          {canSpeak() && (
+          {hasVoice && (
             <button type="button" className="icon-btn" onClick={toggleVoice} aria-pressed={voiceOn} aria-label="Đọc câu trả lời" title={voiceOn ? 'Tắt đọc câu trả lời' : 'Đọc câu trả lời thành tiếng'}>
               {voiceOn ? <Volume2 size={18} /> : <VolumeX size={18} />}
             </button>
