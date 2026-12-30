@@ -5,7 +5,11 @@ const VOICE_KEY = 'vdev_ai_miu';
 export const voiceIsOn = () => localStorage.getItem(VOICE_KEY) !== '0';
 export const saveVoiceOn = (on: boolean) => localStorage.setItem(VOICE_KEY, on ? '1' : '0');
 
+// public/sarah/mute0.mp3 to mute40.mp3, already quieter than her lines
+const SQUEAKS = 41;
+
 export class Voice {
+  private last = 0;
   // One player for all lines: iPhones only let an element play that a touch has started before
   private player: HTMLAudioElement | null = null;
   private avatar: () => Avatar | null;
@@ -28,6 +32,17 @@ export class Voice {
       if ((err as Error).name !== 'AbortError' && !onPart) this.avatar()?.speak(line);
       return false;
     }
+  }
+
+  /** While she is muted, a touch gets a small sound instead of words; the lips still follow the line */
+  squeak(line: string) {
+    this.stop();
+    const player = (this.player ??= new Audio());
+    player.onplaying = player.ontimeupdate = player.onended = null;
+    this.last = (this.last + 1 + Math.floor(Math.random() * (SQUEAKS - 1))) % SQUEAKS;
+    player.src = `${import.meta.env.BASE_URL}sarah/mute${this.last}.mp3`;
+    player.play().catch(() => {});
+    this.avatar()?.speak(line);
   }
 
   stop() {

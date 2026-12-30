@@ -73,4 +73,4 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-sarah/*.mp3: AI-generated speech, voice "Miu" from the ElevenLabs voice library (https://elevenlabs.io)
+sarah/*.mp3 except mute*.mp3: AI-generated speech, voice "Miu" from the ElevenLabs voice library (https://elevenlabs.io)
