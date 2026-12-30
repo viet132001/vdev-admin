@@ -77,7 +77,9 @@ export const AiAgent: React.FC = () => {
   }, [voice, voiceOn]);
 
   // Came here because she called: she speaks as soon as she is on screen
-  const called = useRef(useLocation().state?.called === true);
+  const { state, key } = useLocation();
+  const call = state?.called === true ? key : '';
+  const answered = useRef('');
   const [stories] = useState(() => createStories());
   const quiet = !running && !draft && voiceOn;
   useEffect(() => {
@@ -113,7 +115,7 @@ export const AiAgent: React.FC = () => {
     const events = ['pointermove', 'pointerdown', 'keydown', 'wheel'];
     events.forEach((name) => window.addEventListener(name, alive, { passive: true }));
     document.addEventListener('visibilitychange', hide);
-    if (called.current) { called.current = false; tell(welcome()); } else wait();
+    if (call && answered.current !== call) { answered.current = call; tell(welcome()); } else wait();
     return () => {
       gone = true;
       window.clearTimeout(timer);
@@ -121,7 +123,7 @@ export const AiAgent: React.FC = () => {
       document.removeEventListener('visibilitychange', hide);
       if (telling) { setCaption(''); voice.stop(); }
     };
-  }, [quiet, shown, stories, voice]);
+  }, [quiet, shown, stories, voice, call]);
 
   const patch = (id: AgentId, change: (chat: Chat) => Chat) => setChats((all) => ({ ...all, [id]: change(all[id]) }));
   const patchReply = (id: AgentId, change: (m: Message) => Message) =>

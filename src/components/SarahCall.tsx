@@ -1,4 +1,5 @@
-// On the other pages: when nobody does anything for a while, Sarah calls out and a bubble points to her tab.
+// On the other pages, or while another browser tab is in front: when nobody does anything here for a while,
+// Sarah calls out. A bubble points to her tab, and the browser tab's title says who is calling.
 import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { CALLS } from '../pages/ai-agent/stories';
@@ -7,6 +8,8 @@ import { voiceIsOn } from '../pages/ai-agent/voice';
 const IDLE_MS = 90_000;
 const AGAIN_MS = 10 * 60_000;
 const MAX_CALLS = 3;
+// Shared by all open VDEV tabs, so they don't call one after the other
+const LAST_KEY = 'vdev_ai_called';
 
 /** Lessons and podcasts are listened to without touching anything: never talk over them */
 const somethingPlays = () =>
@@ -15,19 +18,29 @@ const somethingPlays = () =>
 export const SarahCall: React.FC<{ away: boolean; calling: boolean; onCalling: (calling: boolean) => void; onOpen: () => void }> = ({ away, calling, onCalling, onOpen }) => {
   const [line, setLine] = useState('');
   // Outlives page changes, so moving around doesn't start the count again
-  const calls = useRef({ made: 0, last: -Infinity });
+  const made = useRef(0);
+  // She called while her own page was open behind another browser tab
+  const fromHerPage = useRef(false);
+  const [hidden, setHidden] = useState(document.hidden);
   const sound = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
-    if (!away || calling) return;
+    const change = () => setHidden(document.hidden);
+    document.addEventListener('visibilitychange', change);
+    return () => document.removeEventListener('visibilitychange', change);
+  }, []);
+
+  useEffect(() => {
+    // Behind another tab nobody can answer or close the bubble, so she may call again later
+    if (!hidden && (!away || calling)) return;
     let timer = 0;
     const call = () => {
-      const now = performance.now();
-      const { made, last } = calls.current;
-      if (made >= MAX_CALLS || !voiceIsOn()) return;
-      if (document.hidden || now - last < AGAIN_MS || somethingPlays()) { wait(); return; }
-      const { clip, line: said } = CALLS[(made + Math.floor(Math.random() * CALLS.length)) % CALLS.length];
-      calls.current = { made: made + 1, last: now };
+      if (made.current >= MAX_CALLS || !voiceIsOn()) return;
+      if (Date.now() - Number(localStorage.getItem(LAST_KEY)) < AGAIN_MS || somethingPlays()) { wait(); return; }
+      const { clip, line: said } = CALLS[Math.floor(Math.random() * CALLS.length)];
+      made.current += 1;
+      localStorage.setItem(LAST_KEY, String(Date.now()));
+      fromHerPage.current = !away;
       setLine(said);
       onCalling(true);
       sound.current = new Audio(`${import.meta.env.BASE_URL}sarah/${clip}.mp3`);
@@ -39,14 +52,22 @@ export const SarahCall: React.FC<{ away: boolean; calling: boolean; onCalling: (
     events.forEach((name) => window.addEventListener(name, wait, { passive: true }));
     wait();
     return () => { window.clearTimeout(timer); events.forEach((name) => window.removeEventListener(name, wait)); };
-  }, [away, calling, onCalling]);
+  }, [away, hidden, calling, onCalling]);
 
-  // Opening her tab in any way answers the call
+  // Opening her page in any way answers the call
   useEffect(() => {
-    if (away) return;
+    if (away || hidden) return;
     sound.current?.pause();
     onCalling(false);
-  }, [away, onCalling]);
+    // Back on her page, where no bubble was clicked: she still says hello
+    if (fromHerPage.current) { fromHerPage.current = false; onOpen(); }
+  }, [away, hidden, onCalling, onOpen]);
+  useEffect(() => {
+    if (!calling || !hidden) return;
+    const title = document.title;
+    document.title = 'Sarah đang gọi nè!';
+    return () => { document.title = title; };
+  }, [calling, hidden]);
   useEffect(() => () => sound.current?.pause(), []);
 
   if (!calling || !away) return null;
