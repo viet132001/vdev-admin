@@ -4,7 +4,7 @@ import { ArrowUp, Check, RotateCcw, Square, Volume2, VolumeX } from 'lucide-reac
 import { AvatarStage } from './ai-agent/AvatarStage';
 import type { Avatar } from './ai-agent/avatar';
 import {
-  AGENTS, BRIDGE_COMMAND, bridgeHealth, readReply, sendChat, toolLabel, withoutImages, type AgentId, type BridgeHealth, type ChatEvent
+  AGENTS, BRIDGE_COMMAND, NEEDS_PERMISSION, bridgeHealth, readReply, sendChat, toolLabel, withoutImages, type AgentId, type BridgeHealth, type ChatEvent
 } from './ai-agent/bridge';
 import { Voice, canSpeak } from './ai-agent/voice';
 import { CopyBlock } from './projects/McpConnectModal';
@@ -40,7 +40,13 @@ export const AiAgent: React.FC = () => {
   const { messages, sessionId } = chats[agent];
   const online = !!health;
 
-  const check = useCallback(async () => setHealth(await bridgeHealth()), []);
+  const checking = useRef(false);
+  const check = useCallback(async () => {
+    if (checking.current) return;
+    checking.current = true;
+    setHealth(await bridgeHealth());
+    checking.current = false;
+  }, []);
   useEffect(() => { check(); }, [check]);
   // The user starts the bridge in a terminal: pick it up without a reload
   useEffect(() => {
@@ -166,6 +172,12 @@ export const AiAgent: React.FC = () => {
               <span>Trang này nói chuyện với Claude Code hoặc Codex đã đăng nhập trên máy bạn. Mở terminal ở thư mục vdev-admin rồi chạy:</span>
               <CopyBlock text={BRIDGE_COMMAND} />
               <span>Trang tự kết nối khi cầu nối chạy.</span>
+            </div>
+          )}
+          {NEEDS_PERMISSION && !health && (
+            <div className="ai-setup">
+              <b>Cho phép trình duyệt</b>
+              <span>Nếu trình duyệt hỏi quyền truy cập ứng dụng hoặc mạng trên thiết bị này, hãy bấm Cho phép. Lỡ chặn thì mở biểu tượng cạnh thanh địa chỉ để bật lại rồi tải lại trang.</span>
             </div>
           )}
           {online && !messages.length && (
