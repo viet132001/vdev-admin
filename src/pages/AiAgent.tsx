@@ -73,7 +73,7 @@ export const AiAgent: React.FC = () => {
   // What she says when touched; cuts off whatever was still being read
   const onSay = useCallback((line: string, clip: string) => {
     setCaption('');
-    if (voiceOn) voice.play(clip, line); else { voice.stop(); avatar.current?.speak(line); }
+    if (voiceOn) voice.play(clip, line); else voice.squeak(line);
   }, [voice, voiceOn]);
 
   // Came here because she called: she speaks as soon as she is on screen
