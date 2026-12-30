@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { Avatar } from './avatar';
-import { downloadAvatar, keptAvatar } from './bridge';
+import { getErrorMessage } from '../../services/api';
+import { downloadModel, loadModel, saveModel } from './model';
 
 interface Props {
   /** The bridge has a model to give; undefined while still checking */
@@ -11,16 +12,23 @@ interface Props {
 /** The 3D character. three.js only downloads when this is on screen. */
 export const AvatarStage: React.FC<Props> = ({ online, onReady }) => {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<ArrayBuffer | null>(null);
+  const [searching, setSearching] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
 
   // Two sources, first one wins: the bridge coming and going never reloads her once she is on screen
   useEffect(() => {
-    keptAvatar().then((kept) => setFile((current) => current ?? kept));
+    loadModel()
+      .then((found) => setFile((current) => current ?? found))
+      .catch((err) => setError(getErrorMessage(err, 'Không tải được nhân vật')))
+      .finally(() => setSearching(false));
   }, []);
   useEffect(() => {
     // Also refreshes the kept copy, so a replaced model shows on the next visit
-    if (online) downloadAvatar().then((fresh) => setFile((current) => current ?? fresh)).catch(console.error);
+    if (online) downloadModel().then((fresh) => setFile((current) => current ?? fresh)).catch(console.error);
   }, [online]);
 
   useEffect(() => {
@@ -43,9 +51,27 @@ export const AvatarStage: React.FC<Props> = ({ online, onReady }) => {
     return () => { gone = true; onReady(null); avatar?.dispose(); };
   }, [file, onReady]);
 
+  const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = e.target.files?.[0];
+    e.target.value = '';
+    if (!picked) return;
+    setSaving(true);
+    setError('');
+    try { setFile(await saveModel(picked)); } catch (err) { setError(getErrorMessage(err, 'Không lưu được nhân vật')); } finally { setSaving(false); }
+  };
+
   let note: React.ReactNode = null;
   if (state === 'failed') note = 'Không hiện được nhân vật 3D. Bạn vẫn chat bình thường.';
-  else if (!file && online === false) note = 'Kết nối cầu nối một lần để tải nhân vật. Sau đó Sarah luôn ở đây, kể cả khi cầu nối tắt.';
+  else if (!file && !searching && !online) {
+    note = (
+      <div className="ai-pick">
+        <span>Tài khoản này chưa có nhân vật. Chọn file một lần, sau đó đăng nhập ở đâu cũng thấy.</span>
+        {error && <span role="alert">{error}</span>}
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => picker.current?.click()} disabled={saving}>{saving ? 'Đang lưu...' : 'Chọn file .glb'}</button>
+        <input ref={picker} type="file" accept=".glb" onChange={pick} hidden />
+      </div>
+    );
+  }
   else if (state === 'loading') note = <><span className="spinner" /> Đang tải nhân vật...</>;
 
   return (
