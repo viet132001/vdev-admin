@@ -16,20 +16,21 @@ export const zoneOf = (part: string, bone: string, at: { x: number; y: number })
   return 'clothes';
 };
 
+// Recorded, in this order, as public/sarah/<zone>-<1..3>.mp3 (annoyed-<n> for ANNOYED): a changed line needs a new recording
 const REACTIONS: Record<Zone, { mood: Mood; lines: string[] }> = {
-  head: { mood: 'happy', lines: ['Xoa đầu tôi à? Cũng dễ chịu đấy.', 'Tôi có làm tốt không?', 'Nhẹ tay thôi nhé.'] },
-  pat: { mood: 'happy', lines: ['Ừm... cứ thế một lúc nữa cũng được.', 'Tự nhiên thấy đỡ mệt hẳn.', 'Bạn xoa khéo thật.'] },
-  hair: { mood: 'shy', lines: ['Tóc tôi vừa chải xong đấy.', 'Đừng kéo mạnh, rối mất.', 'Bạn thích kiểu tóc này à?'] },
-  eyes: { mood: 'surprised', lines: ['Ấy, coi chừng mắt tôi!', 'Gần quá rồi đấy.', 'Tôi vẫn đang nhìn bạn mà.'] },
-  face: { mood: 'shy', lines: ['Mặt tôi dính gì à?', 'Đừng véo má tôi chứ.', 'Bạn làm tôi ngại đấy.'] },
-  earring: { mood: 'wink', lines: ['Đôi khuyên này tôi thích nhất.', 'Nghe tiếng leng keng không?', 'Mắt thẩm mỹ của bạn được đấy.'] },
-  neck: { mood: 'surprised', lines: ['Nhột!', 'Dây chuyền này đừng giật nhé.', 'Tay bạn lạnh quá.'] },
-  chest: { mood: 'angry', lines: ['Giữ khoảng cách giúp tôi.', 'Chỗ này thì không được.', 'Lịch sự một chút nhé.'] },
-  sleeve: { mood: 'happy', lines: ['Kéo tay áo tôi có việc gì thế?', 'Áo khoác này ấm lắm.', 'Tôi nghe đây, bạn cần gì?'] },
-  belt: { mood: 'surprised', lines: ['Ơ, đai này khó cài lắm đấy.', 'Đừng nghịch khoá đai của tôi.'] },
-  clothes: { mood: 'neutral', lines: ['Bộ này hợp với tôi chứ?', 'Áo mới là phẳng, đừng làm nhăn.', 'Vải tốt đấy, bạn thấy không?'] }
+  head: { mood: 'happy', lines: ['Ui, xoa đầu em hả? Dễ chịu ghê á.', 'Em làm giỏi hông nè?', 'Nhẹ tay thôi nghen.'] },
+  pat: { mood: 'happy', lines: ['Ưm... xoa thêm chút nữa đi mà.', 'Tự nhiên hết mệt luôn á.', 'Khéo tay ghê ta!'] },
+  hair: { mood: 'shy', lines: ['Tóc em mới chải xong đó nha.', 'Đừng kéo mà, rối hết trơn rồi nè!', 'Thích kiểu tóc này của em hông?'] },
+  eyes: { mood: 'surprised', lines: ['Á, coi chừng mắt em!', 'Gần quá rồi đó nha.', 'Em vẫn đang nhìn nè.'] },
+  face: { mood: 'shy', lines: ['Ủa, mặt em dính gì hả?', 'Đừng có véo má em mà!', 'Làm em mắc cỡ quá hà.'] },
+  earring: { mood: 'wink', lines: ['Đôi bông này em cưng nhất đó.', 'Nghe leng keng hông nè?', 'Có mắt thẩm mỹ ghê ta!'] },
+  neck: { mood: 'surprised', lines: ['Á, nhột em mà!', 'Đừng giựt dây chuyền của em nghen.', 'Trời ơi, tay gì mà lạnh ngắt vậy!'] },
+  chest: { mood: 'angry', lines: ['Nè, giữ khoảng cách giùm em nha.', 'Chỗ này hông được đâu à.', 'Lịch sự chút xíu đi nghen.'] },
+  sleeve: { mood: 'happy', lines: ['Kéo tay áo em chi vậy ta?', 'Áo khoác này ấm lắm luôn á.', 'Dạ, em nghe nè, cần gì hông?'] },
+  belt: { mood: 'surprised', lines: ['Ơ, đai này khó cài lắm đó!', 'Đừng có nghịch đai của em mà.', 'Hư nha, buông ra liền!'] },
+  clothes: { mood: 'neutral', lines: ['Bộ này hợp với em hông?', 'Áo mới ủi xong, đừng làm nhăn nha.', 'Vải xịn lắm đó, thấy hông?'] }
 };
-const ANNOYED = ['Thôi nào, để tôi làm việc đã.', 'Bạn rảnh quá nhỉ?', 'Chọc nữa là tôi giận đấy.'];
+const ANNOYED = ['Thôi mà, để em làm việc nữa chớ.', 'Rảnh quá ha?', 'Hứ, chọc nữa là em giận á!'];
 const MANY = 6;
 const SOON_MS = 5000;
 
@@ -37,12 +38,12 @@ const SOON_MS = 5000;
 export const createReactions = (random = Math.random) => {
   let recent: number[] = [];
   let last = '';
-  return (zone: Zone, now: number): { mood: Mood; line: string } => {
+  return (zone: Zone, now: number): { mood: Mood; line: string; clip: string } => {
     recent = [...recent.filter((at) => now - at < SOON_MS), now];
     const annoyed = recent.length >= MANY && zone !== 'pat';
     const { mood, lines } = annoyed ? { mood: 'angry' as Mood, lines: ANNOYED } : REACTIONS[zone];
     const fresh = lines.filter((l) => l !== last);
     last = fresh[Math.floor(random() * fresh.length)];
-    return { mood, line: last };
+    return { mood, line: last, clip: `${annoyed ? 'annoyed' : zone}-${lines.indexOf(last) + 1}` };
   };
 };

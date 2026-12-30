@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { Avatar } from './avatar';
+import { hasRole, useAuth } from '../../context/AuthContext';
 import { getErrorMessage } from '../../services/api';
 import { createReactions, type Zone } from './touch';
 import { downloadModel, loadModel, saveModel } from './model';
@@ -10,11 +11,14 @@ interface Props {
   /** She is answering: a touch still moves her, but she doesn't talk over the reply */
   busy: boolean;
   onReady: (avatar: Avatar | null) => void;
-  onSay: (line: string) => void;
+  onSay: (line: string, clip: string) => void;
+  /** Shown under her while she tells a story */
+  caption: string;
 }
 
 /** The 3D character. three.js only downloads when this is on screen. */
-export const AvatarStage: React.FC<Props> = ({ online, busy, onReady, onSay }) => {
+export const AvatarStage: React.FC<Props> = ({ online, busy, onReady, onSay, caption }) => {
+  const { user } = useAuth();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [line, setLine] = useState('');
   const [reactions] = useState(() => createReactions());
@@ -42,10 +46,10 @@ export const AvatarStage: React.FC<Props> = ({ online, busy, onReady, onSay }) =
   useEffect(() => {
     touched.current = (avatar, zone) => {
       if (busy) return;
-      const { mood, line: said } = reactions(zone, performance.now());
+      const { mood, line: said, clip } = reactions(zone, performance.now());
       avatar.react(mood);
       setLine(said);
-      onSay(said);
+      onSay(said, clip);
     };
   }, [busy, onSay, reactions]);
   useEffect(() => {
@@ -86,9 +90,9 @@ export const AvatarStage: React.FC<Props> = ({ online, busy, onReady, onSay }) =
   let note: React.ReactNode = null;
   if (state === 'failed') note = 'Không hiện được nhân vật 3D. Bạn vẫn chat bình thường.';
   else if (!file && !searching && !online) {
-    note = (
+    note = !hasRole(user, 'ADMIN') ? (error || 'Chưa có nhân vật.') : (
       <div className="ai-pick">
-        <span>Tài khoản này chưa có nhân vật. Chọn file một lần, sau đó đăng nhập ở đâu cũng thấy.</span>
+        <span>Chưa có nhân vật. Chọn file một lần, sau đó mọi tài khoản đều thấy.</span>
         {error && <span role="alert">{error}</span>}
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => picker.current?.click()} disabled={saving}>{saving ? 'Đang lưu...' : 'Chọn file .glb'}</button>
         <input ref={picker} type="file" accept=".glb" onChange={pick} hidden />
@@ -100,7 +104,7 @@ export const AvatarStage: React.FC<Props> = ({ online, busy, onReady, onSay }) =
   return (
     <>
       <canvas ref={canvas} className="ai-canvas" role="img" aria-label="Nhân vật Sarah" title={state === 'ready' ? 'Chạm vào đầu, tóc, má, khuyên tai, áo... hoặc giữ rồi kéo' : undefined} />
-      {line && !busy && <div className="ai-line" role="status">{line}</div>}
+      {(caption || line) && !busy && <div className="ai-line" role="status">{caption || line}</div>}
       {note && <div className="ai-stage-note">{note}</div>}
     </>
   );
