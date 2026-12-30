@@ -31,6 +31,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
   const [unread, setUnread] = useUnreadNotifications(!!user);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [calling, setCalling] = useState(false);
+  const answerCall = useCallback(() => navigate('/ai-agent', { state: { called: true } }), [navigate]);
   const away = !!user && location.pathname !== '/ai-agent';
   const closeNotifications = useCallback(() => setNotificationsOpen(false), []);
   const toggleNotifications = () => { setNotificationsOpen((v) => !v); setIsSidebarOpen(false); };
@@ -166,7 +167,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
         {children}
       </main>
 
-      <SarahCall away={away} calling={calling} onCalling={setCalling} onOpen={() => navigate('/ai-agent', { state: { called: true } })} />
+      {user && <SarahCall away={away} calling={calling} onCalling={setCalling} onOpen={answerCall} />}
       {notificationsOpen && <NotificationPanel unread={unread} onUnread={setUnread} onClose={closeNotifications} />}
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} onLogout={handleLogout} />}
     </div>
