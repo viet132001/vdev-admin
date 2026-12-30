@@ -19,9 +19,13 @@ export type ChatEvent =
   | { type: 'done' }
   | { type: 'error'; message: string };
 
+/** On the deployed site Chrome asks before a page may reach this machine */
+export const NEEDS_PERMISSION = !['localhost', '127.0.0.1'].includes(window.location.hostname);
+
+// No timeout: it would cancel the browser's permission question. With the bridge off, the connection fails at once anyway.
 export const bridgeHealth = async (): Promise<BridgeHealth | null> => {
   try {
-    const res = await fetch(`${BRIDGE_URL}/health`, { signal: AbortSignal.timeout(4000) });
+    const res = await fetch(`${BRIDGE_URL}/health`);
     return res.ok ? await res.json() : null;
   } catch { return null; }
 };
