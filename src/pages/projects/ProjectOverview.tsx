@@ -26,7 +26,7 @@ const StatusBar: React.FC<{ byStatus: Record<string, number> }> = ({ byStatus })
   );
 };
 
-const TaskMini: React.FC<{ task: any; project: any; onOpen: () => void }> = ({ task, project, onOpen }) => {
+const TaskMini: React.FC<{ task: any; project: any; onOpen: () => void; late?: boolean }> = ({ task, project, onOpen, late }) => {
   const source = project.sources.find((s: any) => s.id === task.sourceId);
   return (
     <button className="pj-mini" onClick={onOpen}>
@@ -37,8 +37,49 @@ const TaskMini: React.FC<{ task: any; project: any; onOpen: () => void }> = ({ t
       <span style={{ fontSize: '0.78rem', whiteSpace: 'nowrap', maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', color: task.assigneeId ? 'var(--text-main)' : 'var(--text-muted)' }}>
         {task.assigneeId ? memberName(project, task.assigneeId) : 'Chưa giao'}
       </span>
-      <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{formatDate(task.dueDate)}</span>
+      {late
+        ? <span className="tw-overdue" title={formatDate(task.dueDate)} style={{ fontSize: '0.75rem', whiteSpace: 'nowrap', minWidth: 64, textAlign: 'right' }}>trễ {daysLate(task.dueDate)} ngày</span>
+        : <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{formatDate(task.dueDate)}</span>}
     </button>
+  );
+};
+
+const daysLate = (due: string) => Math.max(1, Math.floor((Date.now() - new Date(due).getTime()) / 86_400_000));
+
+const LIST_LIMIT = 8;
+
+// Long lists (50 overdue tasks) stay short: filter by assignee, show the first rows, expand on demand
+const TaskListCard: React.FC<{ title: string; tasks: any[]; empty: string; project: any; openTask: (key: string) => void; danger?: boolean; late?: boolean }> = ({ title, tasks, empty, project, openTask, danger, late }) => {
+  const [who, setWho] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
+  const groups = new Map<string, number>();
+  for (const t of tasks) groups.set(t.assigneeId ?? '', (groups.get(t.assigneeId ?? '') ?? 0) + 1);
+  const people = [...groups.entries()].sort((a, b) => b[1] - a[1]);
+  const shown = who === null ? tasks : tasks.filter((t) => (t.assigneeId ?? '') === who);
+  const visible = all ? shown : shown.slice(0, LIST_LIMIT);
+  const pick = (id: string | null) => { setWho(id); setAll(false); };
+  return (
+    <div className="card flex flex-col gap-1">
+      <b style={{ color: danger && tasks.length ? 'var(--danger)' : undefined }}>{title} ({tasks.length})</b>
+      {tasks.length === 0 && <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{empty}</span>}
+      {people.length > 1 && (
+        <div className="pj-filter-chips">
+          <button className={`pj-filter-chip${who === null ? ' active' : ''}`} onClick={() => pick(null)}>Tất cả <b>{tasks.length}</b></button>
+          {people.map(([id, count]) => (
+            <button key={id || 'none'} className={`pj-filter-chip${who === id ? ' active' : ''}`} onClick={() => pick(who === id ? null : id)} title={id ? memberName(project, id) : 'Chưa giao'}>
+              <Avatar name={id ? memberName(project, id) : null} src={memberAvatar(project, id || null)} size={16} />
+              <span className="pj-filter-chip-name">{id ? memberName(project, id) : 'Chưa giao'}</span> <b>{count}</b>
+            </button>
+          ))}
+        </div>
+      )}
+      {visible.map((t: any) => <TaskMini key={t.id} task={t} project={project} late={late} onOpen={() => openTask(t.key)} />)}
+      {shown.length > LIST_LIMIT && (
+        <button className="btn btn-secondary btn-sm" style={{ alignSelf: 'center', marginTop: 4 }} onClick={() => setAll(!all)}>
+          {all ? 'Thu gọn' : `Xem thêm ${shown.length - LIST_LIMIT} task`}
+        </button>
+      )}
+    </div>
   );
 };
 
@@ -156,16 +197,8 @@ export const ProjectOverview: React.FC<ProjectTabProps> = ({ project, openTask, 
       </div>
 
       <div className="pj-two-col">
-        <div className="card flex flex-col gap-1">
-          <b style={{ color: stats.overdue.length ? 'var(--danger)' : undefined }}>Trễ hạn ({stats.overdue.length})</b>
-          {stats.overdue.length === 0 && <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Không có task trễ hạn.</span>}
-          {stats.overdue.map((t: any) => <TaskMini key={t.id} task={t} project={project} onOpen={() => openTask(t.key)} />)}
-        </div>
-        <div className="card flex flex-col gap-1">
-          <b>Đến hạn trong 7 ngày ({stats.dueSoon.length})</b>
-          {stats.dueSoon.length === 0 && <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Không có task sắp đến hạn.</span>}
-          {stats.dueSoon.map((t: any) => <TaskMini key={t.id} task={t} project={project} onOpen={() => openTask(t.key)} />)}
-        </div>
+        <TaskListCard title="Trễ hạn" tasks={stats.overdue} empty="Không có task trễ hạn." project={project} openTask={openTask} danger late />
+        <TaskListCard title="Đến hạn trong 7 ngày" tasks={stats.dueSoon} empty="Không có task sắp đến hạn." project={project} openTask={openTask} />
       </div>
 
       {stats.blocked.length > 0 && (

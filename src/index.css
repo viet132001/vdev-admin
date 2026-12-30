@@ -1684,6 +1684,16 @@ button.vl-row-open:hover { background-color: var(--bg-hover); }
 .pj-mini:last-child { border-bottom: none; }
 .pj-mini:hover { background-color: var(--bg-hover); }
 .pj-mini-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-filter-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
+.pj-filter-chip {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 220px; padding: 2px 9px 2px 4px; font-size: 0.75rem;
+  border: 1px solid var(--border-color); border-radius: 999px; background: transparent; color: var(--text-muted); cursor: pointer;
+}
+.pj-filter-chip:first-child { padding-left: 9px; }
+.pj-filter-chip:hover { background-color: var(--bg-hover); }
+.pj-filter-chip.active { border-color: var(--primary); color: var(--text-main); background-color: var(--bg-hover); }
+.pj-filter-chip b { color: var(--text-main); font-weight: 600; }
+.pj-filter-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pj-weekly { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; align-items: end; }
 .pj-week { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .pj-week-bars { display: flex; align-items: flex-end; gap: 3px; height: 90px; width: 100%; justify-content: center; }
