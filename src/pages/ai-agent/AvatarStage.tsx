@@ -1,17 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { Avatar } from './avatar';
 import { getErrorMessage } from '../../services/api';
+import { createReactions, type Zone } from './touch';
 import { downloadModel, loadModel, saveModel } from './model';
 
 interface Props {
   /** The bridge has a model to give; undefined while still checking */
   online: boolean | undefined;
+  /** She is answering: a touch still moves her, but she doesn't talk over the reply */
+  busy: boolean;
   onReady: (avatar: Avatar | null) => void;
+  onSay: (line: string) => void;
 }
 
 /** The 3D character. three.js only downloads when this is on screen. */
-export const AvatarStage: React.FC<Props> = ({ online, onReady }) => {
+export const AvatarStage: React.FC<Props> = ({ online, busy, onReady, onSay }) => {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [line, setLine] = useState('');
+  const [reactions] = useState(() => createReactions());
   const picker = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<ArrayBuffer | null>(null);
   const [searching, setSearching] = useState(true);
@@ -31,6 +37,23 @@ export const AvatarStage: React.FC<Props> = ({ online, onReady }) => {
     if (online) downloadModel().then((fresh) => setFile((current) => current ?? fresh)).catch(console.error);
   }, [online]);
 
+  // Read at touch time, so a new callback never reloads the model
+  const touched = useRef<(avatar: Avatar, zone: Zone) => void>(() => {});
+  useEffect(() => {
+    touched.current = (avatar, zone) => {
+      if (busy) return;
+      const { mood, line: said } = reactions(zone, performance.now());
+      avatar.react(mood);
+      setLine(said);
+      onSay(said);
+    };
+  }, [busy, onSay, reactions]);
+  useEffect(() => {
+    if (!line) return;
+    const timer = window.setTimeout(() => setLine(''), 3200);
+    return () => window.clearTimeout(timer);
+  }, [line]);
+
   useEffect(() => {
     if (!file) return;
     let avatar: Avatar | null = null;
@@ -39,7 +62,7 @@ export const AvatarStage: React.FC<Props> = ({ online, onReady }) => {
       try {
         const { createAvatar } = await import('./avatar');
         if (gone || !canvas.current) return;
-        avatar = await createAvatar(canvas.current, file);
+        avatar = await createAvatar(canvas.current, file, (zone) => { if (avatar) touched.current(avatar, zone); });
         if (gone) { avatar.dispose(); return; }
         setState('ready');
         onReady(avatar);
@@ -76,7 +99,8 @@ export const AvatarStage: React.FC<Props> = ({ online, onReady }) => {
 
   return (
     <>
-      <canvas ref={canvas} className="ai-canvas" role="img" aria-label="Nhân vật Sarah" />
+      <canvas ref={canvas} className="ai-canvas" role="img" aria-label="Nhân vật Sarah" title={state === 'ready' ? 'Chạm vào đầu, tóc, má, khuyên tai, áo... hoặc giữ rồi kéo' : undefined} />
+      {line && !busy && <div className="ai-line" role="status">{line}</div>}
       {note && <div className="ai-stage-note">{note}</div>}
     </>
   );

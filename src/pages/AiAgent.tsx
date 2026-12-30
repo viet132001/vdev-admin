@@ -30,7 +30,7 @@ export const AiAgent: React.FC = () => {
   const [chats, setChats] = useState<Chats>(readChats);
   const [draft, setDraft] = useState('');
   const [write, setWrite] = useState(false);
-  const [voiceOn, setVoiceOn] = useState(() => canSpeak() && localStorage.getItem(VOICE_KEY) === '1');
+  const [voiceOn, setVoiceOn] = useState(() => canSpeak() && localStorage.getItem(VOICE_KEY) !== '0');
   const [running, setRunning] = useState(false);
   const [noMcp, setNoMcp] = useState(false);
   const avatar = useRef<Avatar | null>(null);
@@ -63,6 +63,12 @@ export const AiAgent: React.FC = () => {
   useEffect(() => () => { abort.current?.abort(); voice.stop(); }, [voice]);
 
   const onAvatar = useCallback((a: Avatar | null) => { avatar.current = a; }, []);
+
+  // What she says when touched; cuts off whatever was still being read
+  const onSay = useCallback((line: string) => {
+    voice.stop();
+    if (voiceOn) { voice.push(line); voice.flush(); } else avatar.current?.speak(line);
+  }, [voice, voiceOn]);
 
   const patch = (id: AgentId, change: (chat: Chat) => Chat) => setChats((all) => ({ ...all, [id]: change(all[id]) }));
   const patchReply = (id: AgentId, change: (m: Message) => Message) =>
@@ -143,7 +149,7 @@ export const AiAgent: React.FC = () => {
   return (
     <div className="ai-shell">
       <section className="ai-stage">
-        <AvatarStage online={health === undefined ? undefined : !!health?.avatar} onReady={onAvatar} />
+        <AvatarStage online={health === undefined ? undefined : !!health?.avatar} busy={running} onReady={onAvatar} onSay={onSay} />
       </section>
 
       <section className="ai-chat">
