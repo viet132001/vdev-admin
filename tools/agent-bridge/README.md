@@ -39,6 +39,12 @@ npm i @gltf-transform/core@4 @gltf-transform/extensions@4 @gltf-transform/functi
 node compress.mjs raw.glb avatar.glb
 ```
 
+Ena (nhân vật soi việc AI làm qua MCP, không cần cầu nối) cũng lấy từ model game nên **không commit**. File Blender lưu bằng bản 5.3 nên cần Blender 5.3 trở lên; `export_ena.py` đổi xương và shape key sang tên của Sarah, rồi nén bằng `compress.mjs` như trên (khoảng 1 MB). ADMIN chọn file một lần ở phía Ena trên trang là mọi tài khoản đều thấy:
+
+```bash
+blender -b --factory-startup -P tools/agent-bridge/avatar/export_ena.py -- Ena_Default.blend raw.glb
+```
+
 Đổi nhân vật khác thì sửa tên shape key và tên xương trong `src/pages/ai-agent/avatar.ts`.
 
 Kiểm tra: `node --test tools/agent-bridge/protocol.test.mjs`

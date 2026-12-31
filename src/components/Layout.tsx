@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { hasRole, useAuth } from '../context/AuthContext';
 import { Menu, X, CheckSquare, Settings, TriangleAlert, Users, FolderKanban, GraduationCap, Bot } from 'lucide-react';
 import { SettingsModal } from './SettingsModal';
+import { EnaWatch } from './EnaWatch';
 import { SarahCall } from './SarahCall';
 import { UserAvatar } from './UserAvatar';
 import { NotificationButton, NotificationPanel, useUnreadNotifications } from './NotificationBell';
@@ -32,6 +33,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [calling, setCalling] = useState(false);
   const answerCall = useCallback(() => navigate('/ai-agent', { state: { called: true } }), [navigate]);
+  const openEna = useCallback(() => navigate('/ai-agent', { state: { who: 'ena' } }), [navigate]);
   const away = !!user && location.pathname !== '/ai-agent';
   const closeNotifications = useCallback(() => setNotificationsOpen(false), []);
   const toggleNotifications = () => { setNotificationsOpen((v) => !v); setIsSidebarOpen(false); };
@@ -168,6 +170,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
       </main>
 
       {user && <SarahCall away={away} calling={calling} onCalling={setCalling} onOpen={answerCall} />}
+      {user && <EnaWatch onStage={!away} hidden={calling} onOpen={openEna} />}
       {notificationsOpen && <NotificationPanel unread={unread} onUnread={setUnread} onClose={closeNotifications} />}
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} onLogout={handleLogout} />}
     </div>

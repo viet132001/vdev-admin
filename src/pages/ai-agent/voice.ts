@@ -1,4 +1,4 @@
-// Her voice: short recordings in public/sarah, each downloaded the first time it is needed.
+// The voices: short recordings in public/sarah and public/ena, each downloaded the first time it is needed.
 import type { Avatar } from './avatar';
 
 const VOICE_KEY = 'vdev_ai_miu';
@@ -15,11 +15,11 @@ export class Voice {
   private avatar: () => Avatar | null;
   constructor(avatar: () => Avatar | null) { this.avatar = avatar; }
 
-  /** `onPart` gets how much has played, 0 to 1, for captions of longer clips. Resolves false when it could not play. */
+  /** `clip` is Sarah's unless it names a folder. `onPart` gets how much has played, 0 to 1, for captions of longer clips. Resolves false when it could not play. */
   async play(clip: string, line: string, onPart?: (part: number) => void, onEnd?: () => void) {
     this.stop();
     const player = (this.player ??= new Audio());
-    player.src = `${import.meta.env.BASE_URL}sarah/${clip}.mp3`;
+    player.src = `${import.meta.env.BASE_URL}${clip.includes('/') ? clip : `sarah/${clip}`}.mp3`;
     // The lips start with the sound and end with it
     player.onplaying = () => this.avatar()?.speak(line, player.duration > 0 ? line.length / player.duration : undefined);
     player.ontimeupdate = () => { if (player.duration > 0) onPart?.(player.currentTime / player.duration); };

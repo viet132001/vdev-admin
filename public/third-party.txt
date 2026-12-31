@@ -74,3 +74,4 @@ SOFTWARE.
 
 
 sarah/*.mp3 except mute*.mp3: AI-generated speech, voice "Miu" from the ElevenLabs voice library (https://elevenlabs.io)
+ena/*.mp3: AI-generated speech, voice "Saigon Lily" from the ElevenLabs voice library (https://elevenlabs.io)

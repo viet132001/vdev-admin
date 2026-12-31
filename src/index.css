@@ -2094,11 +2094,14 @@ button.gh-label:hover { color: var(--text-main); border-color: var(--text-muted)
 .ai-pick { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 280px; pointer-events: auto; }
 .ai-stage-note .spinner, .ai-tools .spinner { width: 12px; height: 12px; border-width: 2px; flex-shrink: 0; }
 .ai-chat { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
-.ai-head { display: flex; align-items: center; gap: 12px; }
-.ai-head h1 { font-size: 1.25rem; font-weight: 600; }
+.ai-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.ai-head h1 { font-size: 1.25rem; font-weight: 600; white-space: nowrap; }
+.ai-head .tw-segmented { flex-shrink: 0; }
 .ai-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding: 4px 4px 4px 0; font-size: 0.9rem; }
 .ai-setup { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: auto 0; max-width: 460px; color: var(--text-muted); }
 .ai-setup b { color: var(--text-main); }
+.ena-note { display: flex; flex-direction: column; gap: 2px; }
+.ena-note .ai-muted { font-size: 0.78rem; }
 .ai-setup .btn { text-align: left; }
 .ai-msg { max-width: 100%; overflow-wrap: anywhere; }
 .ai-msg.user { align-self: flex-end; max-width: 80%; padding: 8px 12px; border-radius: var(--radius-lg); background-color: var(--bg-hover); white-space: pre-wrap; }
