@@ -5,7 +5,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { zoneOf, type Zone } from './touch';
 
-export type Mood = 'neutral' | 'happy' | 'sad' | 'angry' | 'surprised' | 'shy' | 'wink';
+export type Mood = 'neutral' | 'happy' | 'sad' | 'angry' | 'surprised' | 'shy' | 'wink' | 'smug';
 export type Activity = 'idle' | 'listening' | 'thinking';
 
 export interface Avatar {
@@ -30,6 +30,7 @@ const MOODS: Record<Mood, Shapes> = {
   angry: { ...both('Angry', 1), ...corners('Down', 0.6), Fac_Ebr_Angry: 1 },
   surprised: { ...both('Open', 1), Fac_Mth_Oo: 0.9, Fac_Ebr_Sad: 0.35, Fac_Ebr_Relax: 1 },
   shy: { ...both('HalfClose', 0.8), ...corners('Up', 0.6), Fac_Ebr_Sad: 0.5 },
+  smug: { ...both('HalfClose', 0.55), Fac_Mth_L_Up: 1, Fac_Mth_L_Out: 0.6, Fac_Ebr_Angry: 0.5 },
   // Her right eye: the fringe covers the left one
   wink: { Fac_Eye_R_Wink: 1, ...corners('Up', 1), Fac_Ebr_Relax: 0.6 }
 };
@@ -64,6 +65,10 @@ const toonRamp = () => {
   ramp.needsUpdate = true;
   return ramp;
 };
+
+/** Ena's eyes and mouth are pieces of their own: no shading, no ink line */
+const EYES = ['eyes', 'white', 'lash'];
+const FACE = ['face', 'mouth', ...EYES];
 
 /** Ink line: the same mesh again, inside out and slightly fatter */
 const outlineOf = (mesh: any) => {
@@ -128,7 +133,7 @@ export const createAvatar = async (canvas: HTMLCanvasElement, data: ArrayBuffer,
   const faces: any[] = [];
   const parts = new Map<any, string>();
   for (const mesh of meshes) {
-    const { map, name } = mesh.material;
+    const { map, name, color } = mesh.material;
     parts.set(mesh, name);
     // This three.js reads packed weights as whole numbers when it raycasts a skinned mesh
     const packed = mesh.geometry.attributes.skinWeight;
@@ -137,14 +142,15 @@ export const createAvatar = async (canvas: HTMLCanvasElement, data: ArrayBuffer,
       mesh.geometry.setAttribute('skinWeight', new THREE.BufferAttribute(Float32Array.from(packed.array as ArrayLike<number>, (w) => w / most), 4));
     }
     mesh.material.dispose();
-    map.anisotropy = 4;
+    // compress.mjs turns a one-colour texture into a plain colour
+    if (map) map.anisotropy = 4;
     // Flat colour on the face: stepped shadows across a nose this small look like dirt
-    mesh.material = name === 'face' || name === 'eyes'
-      ? new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide })
-      : new THREE.MeshToonMaterial({ map, gradientMap: ramp, side: THREE.DoubleSide });
+    mesh.material = FACE.includes(name)
+      ? new THREE.MeshBasicMaterial({ map, color, side: THREE.DoubleSide, alphaTest: name === 'lash' ? 0.4 : 0 })
+      : new THREE.MeshToonMaterial({ map, color, gradientMap: ramp, side: THREE.DoubleSide });
     mesh.frustumCulled = false;
     if (mesh.morphTargetInfluences) faces.push(mesh);
-    if (name !== 'eyes') mesh.parent.add(outlineOf(mesh));
+    if (name !== 'mouth' && !EYES.includes(name)) mesh.parent.add(outlineOf(mesh));
   }
 
   const joint = (name: string) => joints.get(name);
@@ -213,7 +219,8 @@ export const createAvatar = async (canvas: HTMLCanvasElement, data: ArrayBuffer,
     let main = 0;
     for (let k = 1; k < 4; k++) if (skinWeight.array[at + k] > skinWeight.array[at + main]) main = k;
     const bone = hit.object.skeleton.bones[skinIndex.array[at + main]].name;
-    return { bone, side: Math.sign(hit.point.x), zone: zoneOf(parts.get(hit.object) || '', bone, hit.point) };
+    const part = parts.get(hit.object) || '';
+    return { bone, side: Math.sign(hit.point.x), zone: zoneOf(part === 'mouth' ? 'face' : EYES.includes(part) ? 'eyes' : part, bone, hit.point) };
   };
   const held = { on: false, zone: 'clothes' as Zone, fromX: 0, lastX: 0, lastY: 0, stroked: 0 };
   // Springs: `pull` is the grabbed strand, `twist` the body turning away, `lean` the head going into the hand
@@ -313,6 +320,8 @@ export const createAvatar = async (canvas: HTMLCanvasElement, data: ArrayBuffer,
       const weights = mesh.morphTargetInfluences;
       for (const name in index) weights[index[name]] = clamp((shapes[name] || 0) + (mouth[name] || 0), 0, 1);
       for (const side of ['L', 'R']) {
+        // Ena's mouth is a mesh of its own, without lids
+        if (!(`Fac_Eye_${side}_Close` in index)) continue;
         const shut = Math.max(weights[index[`Fac_Eye_${side}_Wink`]], 0);
         const lid = blink * (1 - shut);
         // Lids already lowered by a mood must not travel twice the distance

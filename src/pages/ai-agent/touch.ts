@@ -34,11 +34,13 @@ const ANNOYED = ['Thôi mà, để em làm việc nữa chớ.', 'Rảnh quá ha
 const MANY = 6;
 const SOON_MS = 5000;
 
+export type Reactions = (zone: Zone, now: number) => { mood: Mood; line: string; clip: string };
+
 /** Remembers recent touches: never the same line twice in a row, and too many pokes annoy her */
-export const createReactions = (random = Math.random) => {
+export const createReactions = (random = Math.random): Reactions => {
   let recent: number[] = [];
   let last = '';
-  return (zone: Zone, now: number): { mood: Mood; line: string; clip: string } => {
+  return (zone, now) => {
     recent = [...recent.filter((at) => now - at < SOON_MS), now];
     const annoyed = recent.length >= MANY && zone !== 'pat';
     const { mood, lines } = annoyed ? { mood: 'angry' as Mood, lines: ANNOYED } : REACTIONS[zone];

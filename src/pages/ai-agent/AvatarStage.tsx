@@ -2,10 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { Avatar } from './avatar';
 import { hasRole, useAuth } from '../../context/AuthContext';
 import { getErrorMessage } from '../../services/api';
-import { createReactions, type Zone } from './touch';
-import { downloadModel, loadModel, saveModel } from './model';
+import type { Reactions, Zone } from './touch';
+import { downloadModel, loadModel, saveModel, type Who } from './model';
 
 interface Props {
+  who: Who;
+  /** What a touch does; keep it stable, she reloads with nothing but a new file */
+  reactions: Reactions;
   /** The bridge has a model to give; undefined while still checking */
   online: boolean | undefined;
   /** She is answering: a touch still moves her, but she doesn't talk over the reply */
@@ -17,11 +20,10 @@ interface Props {
 }
 
 /** The 3D character. three.js only downloads when this is on screen. */
-export const AvatarStage: React.FC<Props> = ({ online, busy, onReady, onSay, caption }) => {
+export const AvatarStage: React.FC<Props> = ({ who, reactions, online, busy, onReady, onSay, caption }) => {
   const { user } = useAuth();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [line, setLine] = useState('');
-  const [reactions] = useState(() => createReactions());
   const picker = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<ArrayBuffer | null>(null);
   const [searching, setSearching] = useState(true);
@@ -31,11 +33,11 @@ export const AvatarStage: React.FC<Props> = ({ online, busy, onReady, onSay, cap
 
   // Two sources, first one wins: the bridge coming and going never reloads her once she is on screen
   useEffect(() => {
-    loadModel()
+    loadModel(who)
       .then((found) => setFile((current) => current ?? found))
       .catch((err) => setError(getErrorMessage(err, 'Không tải được nhân vật')))
       .finally(() => setSearching(false));
-  }, []);
+  }, [who]);
   useEffect(() => {
     // Also refreshes the kept copy, so a replaced model shows on the next visit
     if (online) downloadModel().then((fresh) => setFile((current) => current ?? fresh)).catch(console.error);
@@ -84,11 +86,11 @@ export const AvatarStage: React.FC<Props> = ({ online, busy, onReady, onSay, cap
     if (!picked) return;
     setSaving(true);
     setError('');
-    try { setFile(await saveModel(picked)); } catch (err) { setError(getErrorMessage(err, 'Không lưu được nhân vật')); } finally { setSaving(false); }
+    try { setFile(await saveModel(who, picked)); } catch (err) { setError(getErrorMessage(err, 'Không lưu được nhân vật')); } finally { setSaving(false); }
   };
 
   let note: React.ReactNode = null;
-  if (state === 'failed') note = 'Không hiện được nhân vật 3D. Bạn vẫn chat bình thường.';
+  if (state === 'failed') note = 'Không hiện được nhân vật 3D. Các phần khác vẫn dùng bình thường.';
   else if (!file && !searching && !online) {
     note = !hasRole(user, 'ADMIN') ? (error || 'Chưa có nhân vật.') : (
       <div className="ai-pick">
@@ -103,7 +105,7 @@ export const AvatarStage: React.FC<Props> = ({ online, busy, onReady, onSay, cap
 
   return (
     <>
-      <canvas ref={canvas} className="ai-canvas" role="img" aria-label="Nhân vật Sarah" title={state === 'ready' ? 'Chạm vào đầu, tóc, má, khuyên tai, áo... hoặc giữ rồi kéo' : undefined} />
+      <canvas ref={canvas} className="ai-canvas" role="img" aria-label={`Nhân vật ${who === 'ena' ? 'Ena' : 'Sarah'}`} title={state === 'ready' ? 'Chạm vào đầu, tóc, má, khuyên tai, áo... hoặc giữ rồi kéo' : undefined} />
       {(caption || line) && !busy && <div className="ai-line" role="status">{caption || line}</div>}
       {note && <div className="ai-stage-note">{note}</div>}
     </>

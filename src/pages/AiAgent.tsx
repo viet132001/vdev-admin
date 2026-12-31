@@ -7,6 +7,9 @@ import type { Avatar } from './ai-agent/avatar';
 import {
   AGENTS, BRIDGE_COMMAND, NEEDS_PERMISSION, bridgeHealth, readReply, sendChat, toolLabel, withoutImages, type AgentId, type BridgeHealth, type ChatEvent
 } from './ai-agent/bridge';
+import { EnaPage } from './ai-agent/EnaPage';
+import type { Who } from './ai-agent/model';
+import { createReactions } from './ai-agent/touch';
 import { UNMUTED, createStories, lineAt, welcome, type Story } from './ai-agent/stories';
 import { Voice, saveVoiceOn, voiceIsOn } from './ai-agent/voice';
 import { CopyBlock } from './projects/McpConnectModal';
@@ -28,7 +31,7 @@ const readChats = (): Chats => {
   try { return { ...NO_CHATS, ...JSON.parse(sessionStorage.getItem(STORE) || '{}') }; } catch { return NO_CHATS; }
 };
 
-export const AiAgent: React.FC = () => {
+const SarahPage: React.FC<{ switcher: React.ReactNode }> = ({ switcher }) => {
   const [health, setHealth] = useState<BridgeHealth | null | undefined>(undefined);
   const [agent, setAgent] = useState<AgentId>('claude');
   const [chats, setChats] = useState<Chats>(readChats);
@@ -40,6 +43,7 @@ export const AiAgent: React.FC = () => {
   const avatar = useRef<Avatar | null>(null);
   const abort = useRef<AbortController | null>(null);
   const list = useRef<HTMLDivElement>(null);
+  const [reactions] = useState(() => createReactions());
   const [voice] = useState(() => new Voice(() => avatar.current));
   const { messages, sessionId } = chats[agent];
   const online = !!health;
@@ -209,13 +213,14 @@ export const AiAgent: React.FC = () => {
   return (
     <div className="ai-shell">
       <section className="ai-stage">
-        <AvatarStage online={health === undefined ? undefined : !!health?.avatar} busy={running} onReady={onAvatar} onSay={onSay} caption={caption} />
+        <AvatarStage who="sarah" reactions={reactions} online={health === undefined ? undefined : !!health?.avatar} busy={running} onReady={onAvatar} onSay={onSay} caption={caption} />
         <a className="ai-credit" href="https://elevenlabs.io" target="_blank" rel="noreferrer">Giọng Miu: elevenlabs.io</a>
       </section>
 
       <section className="ai-chat">
         <header className="ai-head">
           <h1>AI Agent</h1>
+          {switcher}
           <div className="tw-segmented">
             {AGENTS.map((a) => (
               <button key={a.id} type="button" className={agent === a.id ? 'active' : ''} aria-pressed={agent === a.id} disabled={running} onClick={() => { setAgent(a.id); setNoMcp(false); }}>{a.label}</button>
@@ -290,4 +295,25 @@ export const AiAgent: React.FC = () => {
       </section>
     </div>
   );
+};
+
+const WHO_KEY = 'vdev_ai_who';
+const CHARACTERS: { id: Who; label: string; hint: string }[] = [
+  { id: 'sarah', label: 'Sarah', hint: 'Trò chuyện, kể chuyện' }, { id: 'ena', label: 'Ena', hint: 'Soi việc AI của bạn làm' }
+];
+
+export const AiAgent: React.FC = () => {
+  const { state, key } = useLocation();
+  const [picked, setPicked] = useState<{ who: Who; key: string }>(() => ({ who: localStorage.getItem(WHO_KEY) === 'sarah' ? 'sarah' : 'ena', key: sessionStorage.getItem(WHO_KEY) ?? '' }));
+  // Whoever called gets the stage, until the person picks another one
+  const asked: Who | null = state?.who === 'ena' ? 'ena' : state?.called === true ? 'sarah' : null;
+  const who = asked && picked.key !== key ? asked : picked.who;
+  // A reload keeps the call that opened the page, so remember which call was already overruled
+  const pick = (next: Who) => { localStorage.setItem(WHO_KEY, next); sessionStorage.setItem(WHO_KEY, key); setPicked({ who: next, key }); };
+  const switcher = (
+    <div className="tw-segmented" role="group" aria-label="Nhân vật">
+      {CHARACTERS.map((c) => <button key={c.id} type="button" className={who === c.id ? 'active' : ''} aria-pressed={who === c.id} title={c.hint} onClick={() => pick(c.id)}>{c.label}</button>)}
+    </div>
+  );
+  return who === 'ena' ? <EnaPage switcher={switcher} /> : <SarahPage switcher={switcher} />;
 };

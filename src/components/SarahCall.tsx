@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { CALLS } from '../pages/ai-agent/stories';
 import { voiceIsOn } from '../pages/ai-agent/voice';
+import { CALLED_KEY, somethingPlays, stage } from './calls';
 
 const IDLE_MS = 90_000;
 const AGAIN_MS = 10 * 60_000;
@@ -11,14 +12,8 @@ const AGAIN_MS = 10 * 60_000;
 const GONE_IDLE_MS = 20_000;
 const GONE_AGAIN_MS = 3 * 60_000;
 const MAX_CALLS = 5;
-// Shared by all open VDEV tabs, so they don't call one after the other
-const LAST_KEY = 'vdev_ai_called';
 
 const isGone = () => document.hidden || !document.hasFocus();
-
-/** Lessons and podcasts are listened to without touching anything: never talk over them */
-const somethingPlays = () =>
-  !!window.speechSynthesis?.speaking || !!document.querySelector('iframe') || [...document.querySelectorAll<HTMLMediaElement>('audio, video')].some((m) => !m.paused);
 
 export const SarahCall: React.FC<{ away: boolean; calling: boolean; onCalling: (calling: boolean) => void; onOpen: () => void }> = ({ away, calling, onCalling, onOpen }) => {
   const [line, setLine] = useState('');
@@ -48,17 +43,17 @@ export const SarahCall: React.FC<{ away: boolean; calling: boolean; onCalling: (
     const call = () => {
       if (made.current >= MAX_CALLS) return;
       wait();
-      if (!voiceIsOn() || somethingPlays()) return;
-      if (Date.now() - Number(localStorage.getItem(LAST_KEY)) < (gone ? GONE_AGAIN_MS : AGAIN_MS)) return;
+      if (!voiceIsOn() || somethingPlays() || (!away && stage.ena)) return;
+      if (Date.now() - Number(localStorage.getItem(CALLED_KEY)) < (gone ? GONE_AGAIN_MS : AGAIN_MS)) return;
       const { clip, line: said } = CALLS[Math.floor(Math.random() * CALLS.length)];
       made.current += 1;
-      localStorage.setItem(LAST_KEY, String(Date.now()));
+      localStorage.setItem(CALLED_KEY, String(Date.now()));
       fromHerPage.current = !away;
       setLine(said);
       onCalling(true);
       sound.current = new Audio(`${import.meta.env.BASE_URL}sarah/${clip}.mp3`);
       // Blocked until the first click on the page: the bubble and the title still show, and it doesn't use up a call
-      sound.current.play().catch((err: Error) => { if (err.name === 'NotAllowedError') { made.current -= 1; localStorage.removeItem(LAST_KEY); } });
+      sound.current.play().catch((err: Error) => { if (err.name === 'NotAllowedError') { made.current -= 1; localStorage.removeItem(CALLED_KEY); } });
     };
     const wait = () => { window.clearTimeout(timer); timer = window.setTimeout(call, gone ? GONE_IDLE_MS : IDLE_MS); };
     const events = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchmove'];
