@@ -304,11 +304,12 @@ const CHARACTERS: { id: Who; label: string; hint: string }[] = [
 
 export const AiAgent: React.FC = () => {
   const { state, key } = useLocation();
-  const [picked, setPicked] = useState<{ who: Who; key: string }>(() => ({ who: localStorage.getItem(WHO_KEY) === 'ena' ? 'ena' : 'sarah', key: '' }));
+  const [picked, setPicked] = useState<{ who: Who; key: string }>(() => ({ who: localStorage.getItem(WHO_KEY) === 'sarah' ? 'sarah' : 'ena', key: sessionStorage.getItem(WHO_KEY) ?? '' }));
   // Whoever called gets the stage, until the person picks another one
   const asked: Who | null = state?.who === 'ena' ? 'ena' : state?.called === true ? 'sarah' : null;
   const who = asked && picked.key !== key ? asked : picked.who;
-  const pick = (next: Who) => { localStorage.setItem(WHO_KEY, next); setPicked({ who: next, key }); };
+  // A reload keeps the call that opened the page, so remember which call was already overruled
+  const pick = (next: Who) => { localStorage.setItem(WHO_KEY, next); sessionStorage.setItem(WHO_KEY, key); setPicked({ who: next, key }); };
   const switcher = (
     <div className="tw-segmented" role="group" aria-label="Nhân vật">
       {CHARACTERS.map((c) => <button key={c.id} type="button" className={who === c.id ? 'active' : ''} aria-pressed={who === c.id} title={c.hint} onClick={() => pick(c.id)}>{c.label}</button>)}
