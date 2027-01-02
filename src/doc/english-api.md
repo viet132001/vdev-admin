@@ -29,9 +29,9 @@ Trạng thái: `DRAFT` (app không thấy) → `READY` (đã giao) → `DONE` (�
 | GET | `/api/english/admin/progress?userId=` | ADMIN | Trình độ và tiến độ của một người học (mặc định chính admin), mục 7 |
 | GET | `/api/english/admin/days?userId=` | ADMIN | Mọi bài của một người học (mặc định chính admin), kể cả nháp |
 | GET | `/api/english/admin/days/:id` | ADMIN | Chi tiết bài của bất kỳ ai, `attempts` tối đa 50 lượt mới nhất |
-| POST | `/api/english/admin/days` | ADMIN | `{ userId?, title, level?, content, dayNumber? }` → bài `DRAFT` của người học đó (mặc định chính admin, `404` khi không có tài khoản); `dayNumber` mặc định lớn nhất + 1 của người đó; trùng ngày ⇒ `409` |
+| POST | `/api/english/admin/days` | ADMIN | `{ userId?, title, level?, content, dayNumber?, videoStyle? }` → bài `DRAFT` của người học đó (mặc định chính admin, `404` khi không có tài khoản); `dayNumber` mặc định lớn nhất + 1 của người đó; trùng ngày ⇒ `409` |
 | POST | `/api/english/admin/days/:id/video-upload-url` | ADMIN | `{ size }` (byte, ≤ 500MB) ⇒ `{ uploadUrl, key, publicUrl, contentType: 'video/mp4', maxBytes }`. PUT file lên `uploadUrl` (sống 5 phút) với đúng `Content-Type` và cỡ, rồi PATCH `videoKey` |
-| PATCH | `/api/english/admin/days/:id` | ADMIN (bài của bất kỳ ai) | `{ title?, level?, content?, videoKey? (null gỡ), videoFileId? (kho cũ, null gỡ), status?, evaluation? (null xoá) }`. `videoKey` phải nằm dưới `english/<ownerId>/` và đã có trên R2; gắn nguồn video này thì gỡ nguồn kia, video R2 bị thay hoặc bài bị xoá thì BE xoá object. Lưu `evaluation` cho bài `DONE` ⇒ `REVIEWED`; `status: READY` lần đầu ghi `publishedAt` |
+| PATCH | `/api/english/admin/days/:id` | ADMIN (bài của bất kỳ ai) | `{ title?, level?, content?, videoKey? (null gỡ), videoFileId? (kho cũ, null gỡ), videoStyle? (null gỡ), videoCues? (null xoá, mục 3.2), status?, evaluation? (null xoá) }`. Đổi video mà không gửi `videoCues` thì BE xoá cues cũ (cues chỉ đúng với file đã đo). `videoKey` phải nằm dưới `english/<ownerId>/` và đã có trên R2; gắn nguồn video này thì gỡ nguồn kia, video R2 bị thay hoặc bài bị xoá thì BE xoá object. Lưu `evaluation` cho bài `DONE` ⇒ `REVIEWED`; `status: READY` lần đầu ghi `publishedAt` |
 | DELETE | `/api/english/admin/days/:id` | ADMIN (bài của bất kỳ ai) | Xoá bài và mọi lượt nộp |
 
 Mỗi bài trả thêm `videoUrl`: có `videoKey` thì là URL tuyệt đối trên R2 (`R2_PUBLIC_URL/<key>`), không thì `/api/storage/files/:videoFileId/download` (kho cũ, không cần token, hỗ trợ `Range`). Client: URL bắt đầu bằng `http` thì dùng nguyên, không thì ghép với địa chỉ BE. `level`: `A1`–`C2`.
@@ -68,6 +68,12 @@ Chữ tối đa 500 ký tự mỗi trường (giải thích cấu trúc 1000). C
 
 So đáp án (`normalizeAnswer`): chữ thường, bỏ dấu câu, gộp khoảng trắng, nháy cong thành thẳng; đúng khi khớp `answer` hoặc một `accept`. `choice` so số thứ tự.
 
+### 3.2 Video: phong cách và mốc thời gian (`videoStyle`, `videoCues`)
+
+`videoStyle`: `chalk` (Bảng phấn, mặc định khi trống), `watercolor` (Màu nước), `comic` (Truyện tranh), `news` (Bản tin), `sketchnote`. Claude chọn khi soạn bài (worker trả kèm `styleReason`, trang admin chỉ hiện, không lưu), admin đổi được trước khi dựng.
+
+`videoCues`: mảng ≤ 200 câu, xếp theo `start`, mỗi câu `{ start, end, en, vi, part: 'word' | 'structure' | 'listening', speaker?: 'male' | 'female', word? }` (giây tính từ đầu video, `end > start`, `en` ≤ 500 ký tự). Worker đo từ chính timeline đã render và trả trong kết quả việc video; trang gửi cùng lúc với `videoKey`. App dùng để chạy lời theo video (câu đang nói sáng lên, bấm câu để tua), lặp câu, tự dừng cuối câu và luyện nói từng câu. Video cũ không có cues thì app hiện trình phát thường. Luật kiểm ở `english-video.util.ts` (BE), bản sao kiểu ở vdev-video `scripts/englishStyles.ts` và vdev-english `src/lesson/cues.ts`.
+
 ## 4. Kết quả nộp (`result`)
 
 ```jsonc
@@ -94,12 +100,13 @@ BE bỏ cờ `correct` app gửi và chấm lại theo `content`. Điểm lượ
 | Method | Đường dẫn | Body | Kết quả khi xong |
 |---|---|---|---|
 | POST | `/english/evaluate` | `{ day: { dayNumber, title, level, content }, attempt, note? }` | `EnglishEvaluation` (chưa có `note`) |
-| POST | `/english/lesson` | `{ dayNumber, level, history: [{ dayNumber, title, content, score, evaluation }], note?, format? }` (`format`: `words` mặc định, `story`, `dialogue` ⇒ Claude viết thêm `content.listening` dùng ít nhất một nửa số từ vựng, mỗi câu ≤ 22 từ) | `{ title, level, content }` (đã qua luật mục 3, Claude sửa tối đa 3 lần) |
-| POST | `/english/video` | `{ dayNumber, title, level, content }` | `{ ok: true }`, `hasVideo: true` |
+| POST | `/english/lesson` | `{ dayNumber, level, history: [{ dayNumber, title, content, score, evaluation }], note?, format? }` (`format`: `words` mặc định, `story`, `dialogue` ⇒ Claude viết thêm `content.listening` dùng ít nhất một nửa số từ vựng, mỗi câu ≤ 22 từ) | `{ title, level, content, videoStyle, styleReason }` (đã qua luật mục 3, Claude sửa tối đa 3 lần) |
+| POST | `/english/style` | `{ title, level, content }` | `{ videoStyle, styleReason }`: Claude chọn lại phong cách cho bài có sẵn |
+| POST | `/english/video` | `{ dayNumber, title, level, content, videoStyle? }` | `{ ok: true, videoStyle, cues }`, `hasVideo: true` |
 | GET | `/english/tasks/:id` | | `{ id, kind, status: RUNNING / DONE / FAILED, step, result, error, hasVideo }` |
 | GET | `/english/video/:taskId` | | File mp4 (không cần Origin để `<video>` xem; có Origin được phép thì kèm CORS để trang tải về) |
 
-POST trả `202` kèm việc; trang hỏi lại mỗi 3 giây. Việc giữ trong RAM (tối đa 50 việc đã xong): worker khởi động lại thì mất, trang chạy lại bước đó. Video dựng theo lượt chung với các video khác, kiểu Bảng phấn 9:16 (thể loại `chalk`): mỗi từ một màn (thẻ từ đọc to bằng `ELEVENLABS_VOICE_FEMALE` + câu ví dụ), rồi ví dụ của từng cấu trúc, cuối là màn ôn; bài có `content.listening` thì dựng thêm phần nghe kiểu Podcast 9:16 (chữ đậm dần theo giọng, giọng nam / nữ của kênh Podcast) rồi ghép sau phần từ thành một file; ra `~/.vdev-video/out/english/`.
+POST trả `202` kèm việc; trang hỏi lại mỗi 3 giây. Việc giữ trong RAM (tối đa 50 việc đã xong): worker khởi động lại thì mất, trang chạy lại bước đó. Video dựng theo lượt chung với các video khác, kiểu Bảng phấn 9:16 (thể loại `chalk`): mỗi từ một màn (thẻ từ đọc to bằng `ELEVENLABS_VOICE_FEMALE` + câu ví dụ), rồi ví dụ của từng cấu trúc, cuối là màn ôn; bài có `content.listening` thì dựng thêm phần nghe kiểu Podcast 9:16 (chữ đậm dần theo giọng, giọng nam / nữ của kênh Podcast) rồi ghép sau phần từ thành một file. Bốn phong cách minh hoạ (`watercolor`, `comic`, `news`, `sketchnote`, `src/english/deck/`, ý tưởng từ Lemo-Opuscar) là một video liền: bìa → từ vựng → mẫu câu → phần nghe → chào; Claude vẽ tranh SVG cho bìa, từng từ và 2–3 cảnh của phần nghe theo phong cách (tranh lỗi thì bỏ, video vẫn dựng). Ra `~/.vdev-video/out/english/`.
 
 ## 7. Trình độ và tiến độ (`progress`)
 

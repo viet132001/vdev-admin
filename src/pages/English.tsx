@@ -12,13 +12,19 @@ import { AttemptView, ContentEditor, EvaluationForm, LessonView } from './englis
 import { LearnerBar } from './english/LearnerBar';
 import { ProgressCard } from './english/ProgressCard';
 import {
-  DAY_STATUS, LESSON_FORMATS, LEVELS, createDay, deleteDay, getDay, historyOf, listDays, listLearners, pendingVideoTask, runTask, getTask, followTask, setPendingVideoTask, updateDay, uploadVideoFile, uploadWorkerVideo, videoSrc,
+  DAY_STATUS, LESSON_FORMATS, LEVELS, createDay, deleteDay, getDay, historyOf, listDays, listLearners, pendingVideoTask, runTask, getTask, followTask, LESSON_STYLES, setStyleReason, styleLabel, styleReason, type LessonStyle, type VideoCue, setPendingVideoTask, updateDay, uploadVideoFile, uploadWorkerVideo, videoSrc,
   type DaySummary, type EnglishDay, type EnglishEvaluation, type Learner, type LessonDraft, type LessonFormat
 } from './english/englishApi';
 
 type WorkerState = 'loading' | 'online' | 'offline';
 
 const FORMAT_KEY = 'vdev_english_format';
+
+// What a finished video task gives to save with the file (workers from before the styles give none)
+const rendered = (result: unknown) => {
+  const r = result as { cues?: VideoCue[]; videoStyle?: LessonStyle } | null | undefined;
+  return r?.cues?.length ? { videoCues: r.cues, videoStyle: r.videoStyle ?? 'chalk' } : undefined;
+};
 const savedFormat = (): LessonFormat => {
   const saved = localStorage.getItem(FORMAT_KEY);
   return LESSON_FORMATS.some((f) => f.value === saved) ? (saved as LessonFormat) : 'dialogue';
@@ -123,8 +129,8 @@ export const English: React.FC = () => {
     getTask(taskId).then((task) => {
       if (task.status === 'RUNNING') {
         guarded('video', async () => {
-          await followTask(task, (s) => setStep(s));
-          await sendVideo(target, () => uploadWorkerVideo(taskId, target.id));
+          const done = await followTask(task, (s) => setStep(s));
+          await sendVideo(target, () => uploadWorkerVideo(taskId, target.id), rendered(done.result));
           await refresh(target.id);
         }, 'Chưa dựng được video');
       } else if (task.status === 'FAILED') {
@@ -181,23 +187,39 @@ export const English: React.FC = () => {
     const draft = task.result as LessonDraft;
     setStep('Lưu bài nháp');
     const created = await createDay(learnerId, { ...draft, dayNumber });
+    setStyleReason(created.id, draft.styleReason ?? '');
     loadLearners();
     return created;
   };
 
-  const buildVideo = async (target: { id: string; dayNumber: number; title: string; level: string; content: EnglishDay['content'] }) => {
-    setStep('Dựng video');
+  const buildVideo = async (target: { id: string; dayNumber: number; title: string; level: string; content: EnglishDay['content']; videoStyle?: LessonStyle | null }) => {
+    setStep(`Dựng video ${styleLabel(target.videoStyle)}`);
     // The task id is kept from the start: leaving the page mid-render lets it pick the render up again
-    const task = await runTask('video', { dayNumber: target.dayNumber, title: target.title, level: target.level, content: target.content }, (s) => setStep(s), (id) => setPendingVideoTask(target.id, id));
-    await sendVideo(target, () => uploadWorkerVideo(task.id, target.id));
+    const task = await runTask('video', { dayNumber: target.dayNumber, title: target.title, level: target.level, content: target.content, videoStyle: target.videoStyle ?? 'chalk' }, (s) => setStep(s), (id) => setPendingVideoTask(target.id, id));
+    await sendVideo(target, () => uploadWorkerVideo(task.id, target.id), rendered(task.result));
   };
 
-  const sendVideo = async (target: { id: string }, upload: () => Promise<string>) => {
+  // The cues belong to the file they were timed on: they go up with it, or not at all (a picked file has none)
+  const sendVideo = async (target: { id: string }, upload: () => Promise<string>, made?: { videoCues: VideoCue[]; videoStyle: LessonStyle }) => {
     setStep('Đưa video lên máy chủ');
     const videoKey = await upload();
-    await updateDay(target.id, { videoKey });
+    await updateDay(target.id, { videoKey, ...(made ?? {}) });
     setPendingVideoTask(target.id, null);
   };
+
+  const pickStyle = (target: EnglishDay, videoStyle: LessonStyle) => guarded('style', async () => {
+    setStyleReason(target.id, '');
+    await updateDay(target.id, { videoStyle });
+    await refresh(target.id);
+  }, 'Chưa đổi được phong cách');
+
+  const suggest = (target: EnglishDay) => guarded('suggest', async () => {
+    const task = await runTask('style', { title: target.title, level: target.level, content: target.content }, (s) => setStep(`Claude chọn phong cách: ${s}`));
+    const { videoStyle, styleReason: reason } = task.result as { videoStyle: LessonStyle; styleReason: string };
+    setStyleReason(target.id, reason);
+    await updateDay(target.id, { videoStyle });
+    await refresh(target.id);
+  }, 'Claude chưa chọn được phong cách');
 
   // The whole evening in one press: evaluate today, write tomorrow from it, make its video. Tomorrow stays a draft
   // to read through before it is given.
@@ -241,6 +263,7 @@ export const English: React.FC = () => {
   });
 
   const offline = worker !== 'online';
+  const styleNote = day ? styleReason(day.id) : '';
   const formatSelect = (
     <select className="form-input" value={format} onChange={(e) => pickFormat(e.target.value as LessonFormat)} title="Phần nghe ở cuối video bài sau">
       {LESSON_FORMATS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
@@ -387,7 +410,7 @@ export const English: React.FC = () => {
                   <Clapperboard size={14} /> {busy === 'video' ? step || 'Đang dựng...' : src ? 'Dựng lại video' : 'Dựng video'}
                 </button>
                 {pendingTask && (
-                  <button className="btn btn-primary btn-sm" disabled={offline || !!busy} title="Video đã dựng xong trên máy, chỉ đưa lên lại" onClick={() => guarded('resend', async () => { await sendVideo(day, () => uploadWorkerVideo(pendingTask, day.id)); await refresh(day.id); }, 'Chưa đưa được video lên')}>
+                  <button className="btn btn-primary btn-sm" disabled={offline || !!busy} title="Video đã dựng xong trên máy, chỉ đưa lên lại" onClick={() => guarded('resend', async () => { const task = await getTask(pendingTask).catch(() => null); await sendVideo(day, () => uploadWorkerVideo(pendingTask, day.id), rendered(task?.result)); await refresh(day.id); }, 'Chưa đưa được video lên')}>
                     <Upload size={14} /> {busy === 'resend' ? step || 'Đang gửi...' : 'Đưa video lên lại'}
                   </button>
                 )}
@@ -400,6 +423,17 @@ export const English: React.FC = () => {
                   }} />
                 </label>
               </div>
+              <div className="flex gap-2" style={{ alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
+                <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Phong cách</span>
+                <select className="form-input" style={{ width: 'auto' }} value={day.videoStyle ?? 'chalk'} disabled={!!busy} onChange={(e) => pickStyle(day, e.target.value as LessonStyle)}>
+                  {LESSON_STYLES.map((s) => <option key={s.value} value={s.value}>{s.label} · {s.hint}</option>)}
+                </select>
+                <button className="btn btn-secondary btn-sm" disabled={offline || !!busy} onClick={() => suggest(day)} title="Claude đọc bài rồi chọn phong cách hợp nhất">
+                  <Sparkles size={14} /> {busy === 'suggest' ? step || 'Đang chọn...' : 'Claude đề xuất'}
+                </button>
+                {day.videoCues?.length ? <span className="badge badge-success" title="App chạy lời theo video, lặp câu, luyện nói">{day.videoCues.length} câu có mốc thời gian</span> : src ? <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Video chưa có mốc thời gian từng câu: dựng lại để app chạy lời theo video</span> : null}
+              </div>
+              {styleNote && <p style={{ margin: '0 0 8px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>Claude: {styleNote}</p>}
               {videoNote && !busy && <p style={{ margin: '0 0 8px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>{videoNote}</p>}
               {src ? <video src={src} controls style={{ width: '100%', maxWidth: 320, borderRadius: 'var(--radius-sm)' }} /> : <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>Chưa có video. App vẫn học được các phần khác.</p>}
             </div>

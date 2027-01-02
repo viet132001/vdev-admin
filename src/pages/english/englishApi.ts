@@ -48,6 +48,28 @@ export const LESSON_FORMATS: { value: LessonFormat; label: string }[] = [
   { value: 'words', label: 'Chỉ từ + câu' }
 ];
 
+// Phong cách video (worker vdev-video scripts/englishStyles.ts, BE english-video.util.ts). Claude đề xuất khi soạn bài
+export type LessonStyle = 'chalk' | 'watercolor' | 'comic' | 'news' | 'sketchnote';
+export const LESSON_STYLES: { value: LessonStyle; label: string; hint: string }[] = [
+  { value: 'chalk', label: 'Bảng phấn', hint: 'ngữ pháp, từ trừu tượng' },
+  { value: 'watercolor', label: 'Màu nước', hint: 'câu chuyện nhẹ nhàng, du lịch, gia đình' },
+  { value: 'comic', label: 'Truyện tranh', hint: 'hội thoại đời thường, tình huống' },
+  { value: 'news', label: 'Bản tin', hint: 'công việc, tin tức, công nghệ, tiền bạc' },
+  { value: 'sketchnote', label: 'Sketchnote', hint: 'cách làm, quy trình, lời khuyên' }
+];
+export const styleLabel = (style: string | null | undefined) => LESSON_STYLES.find((s) => s.value === style)?.label ?? 'Bảng phấn';
+
+// Khi nào từng câu được nói trong video: app chạy lời theo video, lặp câu, luyện nói (BE english-video.util.ts)
+export interface VideoCue {
+  start: number;
+  end: number;
+  en: string;
+  vi: string;
+  part: 'word' | 'structure' | 'listening';
+  speaker?: 'male' | 'female';
+  word?: string;
+}
+
 export interface EnglishProgress {
   level: { current: string | null; estimated: string | null; readyForNext: boolean; recentScore: number | null };
   toeic: { min: number; max: number; estimate: number } | null;
@@ -96,15 +118,17 @@ export interface EnglishDay extends Omit<DaySummary, 'lastScore'> {
   content: EnglishContent;
   videoFileId: string | null;
   videoKey: string | null;
+  videoStyle: LessonStyle | null;
+  videoCues: VideoCue[] | null;
   evaluation: EnglishEvaluation | null;
   attempts: EnglishAttempt[];
 }
 
-export interface LessonDraft { title: string; level: string; content: EnglishContent }
+export interface LessonDraft { title: string; level: string; content: EnglishContent; videoStyle?: LessonStyle; styleReason?: string }
 
 export interface WorkerTask {
   id: string;
-  kind: 'evaluate' | 'lesson' | 'video';
+  kind: 'evaluate' | 'lesson' | 'video' | 'style';
   status: 'RUNNING' | 'DONE' | 'FAILED';
   step: string;
   result: unknown;
@@ -128,8 +152,9 @@ export const searchUsers = async (search: string): Promise<{ id: string; email: 
 export const listDays = (userId: string): Promise<DaySummary[]> => api.get(`/api/english/admin/days?userId=${userId}`, { noCache: true });
 export const getProgress = (userId: string): Promise<EnglishProgress> => api.get(`/api/english/admin/progress?userId=${userId}`, { noCache: true });
 export const getDay = (id: string): Promise<EnglishDay> => api.get(`/api/english/admin/days/${id}`, { noCache: true });
-export const createDay = (userId: string, draft: LessonDraft & { dayNumber: number }): Promise<EnglishDay> => api.post('/api/english/admin/days', { ...draft, userId });
-export const updateDay = (id: string, patch: Partial<Pick<EnglishDay, 'title' | 'level' | 'content' | 'videoKey' | 'status' | 'evaluation'>>): Promise<EnglishDay> =>
+// styleReason stays on this page (setStyleReason): the BE keeps only the style
+export const createDay = (userId: string, { styleReason: _reason, ...draft }: LessonDraft & { dayNumber: number }): Promise<EnglishDay> => api.post('/api/english/admin/days', { ...draft, userId });
+export const updateDay = (id: string, patch: Partial<Pick<EnglishDay, 'title' | 'level' | 'content' | 'videoKey' | 'videoStyle' | 'videoCues' | 'status' | 'evaluation'>>): Promise<EnglishDay> =>
   api.patch(`/api/english/admin/days/${id}`, patch);
 export const deleteDay = (id: string) => api.delete(`/api/english/admin/days/${id}`);
 
@@ -179,6 +204,18 @@ const pendingMap = (): Record<string, string> => {
   try { return JSON.parse(localStorage.getItem(PENDING_KEY) || '{}'); } catch { return {}; }
 };
 export const pendingVideoTask = (dayId: string): string | null => pendingMap()[dayId] ?? null;
+
+// Vì sao Claude chọn phong cách của bài: chỉ để hiện cạnh ô chọn, không lưu lên BE
+const REASON_KEY = 'vdev_english_style_reason';
+const reasons = (): Record<string, string> => {
+  try { return JSON.parse(localStorage.getItem(REASON_KEY) || '{}'); } catch { return {}; }
+};
+export const styleReason = (dayId: string): string => reasons()[dayId] ?? '';
+export const setStyleReason = (dayId: string, reason: string) => {
+  const map = reasons();
+  if (reason) map[dayId] = reason; else delete map[dayId];
+  localStorage.setItem(REASON_KEY, JSON.stringify(map));
+};
 export const setPendingVideoTask = (dayId: string, taskId: string | null) => {
   const map = pendingMap();
   if (taskId) map[dayId] = taskId; else delete map[dayId];
