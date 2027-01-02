@@ -2,13 +2,14 @@
 // rồi soạn bài hôm sau theo đánh giá, dựng video Bảng phấn và giao bài. Claude và video chạy ở worker vdev-video.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Clapperboard, ExternalLink, Pencil, Upload, RotateCcw, Send, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { Clapperboard, ExternalLink, Pencil, Upload, RotateCcw, Send, Sparkles, Trash2 } from 'lucide-react';
 import { getErrorMessage } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { ConfirmDialog, type ConfirmState } from './tasks/shared';
 import { useBusy } from './tasks/agent';
 import { WORKER_COMMAND, workerHealth } from './dictation/lessonWorker';
 import { AttemptView, ContentEditor, EvaluationForm, LessonView } from './english/DayParts';
+import { NextLesson, type StyleChoice } from './english/NextLesson';
 import { LearnerBar } from './english/LearnerBar';
 import { ProgressCard } from './english/ProgressCard';
 import {
@@ -19,6 +20,11 @@ import {
 type WorkerState = 'loading' | 'online' | 'offline';
 
 const FORMAT_KEY = 'vdev_english_format';
+const STYLE_KEY = 'vdev_english_style';
+const savedStyle = (): StyleChoice => {
+  const saved = localStorage.getItem(STYLE_KEY);
+  return LESSON_STYLES.some((s) => s.value === saved) ? (saved as LessonStyle) : 'auto';
+};
 
 // What a finished video task gives to save with the file (workers from before the styles give none)
 const rendered = (result: unknown) => {
@@ -49,6 +55,9 @@ export const English: React.FC = () => {
   // Kiểu video của bài sắp soạn; nhớ lựa chọn lần trước
   const [format, setFormat] = useState<LessonFormat>(savedFormat);
   const pickFormat = (value: LessonFormat) => { setFormat(value); localStorage.setItem(FORMAT_KEY, value); };
+  // Phong cách của bài sắp soạn: Claude tự chọn, hoặc bạn chọn trước; nhớ lựa chọn lần trước
+  const [styleChoice, setStyleChoice] = useState<StyleChoice>(savedStyle);
+  const pickStyleChoice = (value: StyleChoice) => { setStyleChoice(value); localStorage.setItem(STYLE_KEY, value); };
   const [editing, setEditing] = useState(false);
   // Claude's evaluation not yet saved: shown in the form so it can be changed first
   const [draftEvaluation, setDraftEvaluation] = useState<EnglishEvaluation | null>(null);
@@ -184,7 +193,9 @@ export const English: React.FC = () => {
     setStep('Claude soạn bài');
     const history = await historyOf(list);
     const task = await runTask('lesson', { dayNumber, level: startLevel, history, note: extra, format }, (s) => setStep(`Claude soạn bài ngày ${dayNumber}: ${s}`));
-    const draft = task.result as LessonDraft;
+    const claude = task.result as LessonDraft;
+    // A style picked here wins over Claude's; its reason then no longer applies
+    const draft = styleChoice === 'auto' ? claude : { ...claude, videoStyle: styleChoice, styleReason: '' };
     setStep('Lưu bài nháp');
     const created = await createDay(learnerId, { ...draft, dayNumber });
     setStyleReason(created.id, draft.styleReason ?? '');
@@ -264,11 +275,6 @@ export const English: React.FC = () => {
 
   const offline = worker !== 'online';
   const styleNote = day ? styleReason(day.id) : '';
-  const formatSelect = (
-    <select className="form-input" value={format} onChange={(e) => pickFormat(e.target.value as LessonFormat)} title="Phần nghe ở cuối video bài sau">
-      {LESSON_FORMATS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
-    </select>
-  );
   // Bài hoặc lượt nộp đổi thì thẻ trình độ tải lại
   const progressVersion = (days ?? []).map((d) => `${d.id}:${d.status}:${d.lastScore}`).join();
 
@@ -297,26 +303,28 @@ export const English: React.FC = () => {
           />
         )}
         {workerCard}
-        <div className="card">
-          <h3 style={{ marginTop: 0 }}>Tạo bài đầu tiên</h3>
-          <div className="form-group">
+        <NextLesson
+          dayNumber={1}
+          evaluate={false}
+          hasResult={false}
+          format={format}
+          onFormat={pickFormat}
+          style={styleChoice}
+          onStyle={pickStyleChoice}
+          note={note}
+          onNote={setNote}
+          busy={busy === 'first'}
+          disabled={offline || !!busy}
+          step={step}
+          onStart={firstLesson}
+        >
+          <div className="form-group" style={{ maxWidth: 220 }}>
             <label className="form-label">Trình độ hiện tại</label>
             <select className="form-input" value={level} onChange={(e) => setLevel(e.target.value)}>
               {LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
             </select>
           </div>
-          <div className="form-group">
-            <label className="form-label">Muốn học gì</label>
-            <textarea rows={3} maxLength={2000} className="form-input" placeholder="VD: Giao tiếp đi làm, gọi món, hỏi đường" value={note} onChange={(e) => setNote(e.target.value)} />
-          </div>
-          <div className="form-group">
-            <label className="form-label">Kiểu video</label>
-            {formatSelect}
-          </div>
-          <button className="btn btn-primary" disabled={offline || !!busy} onClick={firstLesson}>
-            <Sparkles size={16} /> {busy === 'first' ? step || 'Đang tạo...' : 'Claude soạn bài ngày 1'}
-          </button>
-        </div>
+        </NextLesson>
       </div>
     );
   }
@@ -382,25 +390,27 @@ export const English: React.FC = () => {
             </div>
 
             {isNewest && day.status !== 'DRAFT' && (
-              <div className="card">
-                <h3 style={{ margin: '0 0 8px', fontSize: '1rem' }}>Bài ngày {day.dayNumber + 1}</h3>
-                <p style={{ margin: '0 0 8px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                  {latest ? 'Claude đánh giá kết quả hôm nay (nếu chưa có), soạn bài ngày mai theo đánh giá và dựng video. Bài mới là bản nháp để bạn xem trước khi giao.' : 'Hôm nay chưa nộp kết quả. Vẫn soạn được bài mới, Claude chỉ dựa vào các bài trước.'}
-                </p>
-                <textarea rows={2} maxLength={2000} className="form-input" placeholder="Yêu cầu thêm cho bài sau (không bắt buộc)" value={note} onChange={(e) => setNote(e.target.value)} />
-                <div className="flex gap-2" style={{ marginTop: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <div style={{ width: 230 }}>{formatSelect}</div>
-                  <button className="btn btn-primary" disabled={offline || !!busy} onClick={() => (latest ? evaluateAndNext(day) : guarded('chain', async () => {
-                    const created = await writeNext(days, day.level, note);
-                    setNote('');
-                    await buildVideo(created);
-                    await loadDays();
-                    select(created.id);
-                  }, 'Chưa tạo được bài'))}>
-                    <Wand2 size={16} /> {busy === 'chain' ? step || 'Đang làm...' : latest ? 'Đánh giá & tạo bài ngày mai' : 'Tạo bài ngày mai'}
-                  </button>
-                </div>
-              </div>
+              <NextLesson
+                dayNumber={day.dayNumber + 1}
+                evaluate={!!latest && (!day.evaluation || !!draftEvaluation)}
+                hasResult={!!latest}
+                format={format}
+                onFormat={pickFormat}
+                style={styleChoice}
+                onStyle={pickStyleChoice}
+                note={note}
+                onNote={setNote}
+                busy={busy === 'chain'}
+                disabled={offline || !!busy}
+                step={step}
+                onStart={() => (latest ? evaluateAndNext(day) : guarded('chain', async () => {
+                  const created = await writeNext(days, day.level, note);
+                  setNote('');
+                  await buildVideo(created);
+                  await loadDays();
+                  select(created.id);
+                }, 'Chưa tạo được bài'))}
+              />
             )}
 
             <div className="card">
