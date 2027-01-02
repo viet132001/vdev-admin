@@ -59,6 +59,14 @@ export const LESSON_STYLES: { value: LessonStyle; label: string; hint: string }[
 ];
 export const styleLabel = (style: string | null | undefined) => LESSON_STYLES.find((s) => s.value === style)?.label ?? 'Bảng phấn';
 
+// Khổ video. Bảng phấn chỉ có khổ dọc: chọn ngang thì worker dựng Sketchnote thay
+export type LessonAspect = '9:16' | '16:9';
+export const LESSON_ASPECTS: { value: LessonAspect; label: string }[] = [
+  { value: '9:16', label: 'Dọc 9:16 (xem trên điện thoại)' },
+  { value: '16:9', label: 'Ngang 16:9 (tranh bên trái, lời bên phải)' }
+];
+export const styleFits = (style: LessonStyle, aspect: LessonAspect) => aspect === '9:16' || style !== 'chalk';
+
 // Khi nào từng câu được nói trong video: app chạy lời theo video, lặp câu, luyện nói (BE english-video.util.ts)
 export interface VideoCue {
   start: number;
@@ -119,6 +127,7 @@ export interface EnglishDay extends Omit<DaySummary, 'lastScore'> {
   videoFileId: string | null;
   videoKey: string | null;
   videoStyle: LessonStyle | null;
+  videoAspect: LessonAspect | null;
   videoCues: VideoCue[] | null;
   evaluation: EnglishEvaluation | null;
   attempts: EnglishAttempt[];
@@ -154,7 +163,7 @@ export const getProgress = (userId: string): Promise<EnglishProgress> => api.get
 export const getDay = (id: string): Promise<EnglishDay> => api.get(`/api/english/admin/days/${id}`, { noCache: true });
 // styleReason stays on this page (setStyleReason): the BE keeps only the style
 export const createDay = (userId: string, { styleReason: _reason, ...draft }: LessonDraft & { dayNumber: number }): Promise<EnglishDay> => api.post('/api/english/admin/days', { ...draft, userId });
-export const updateDay = (id: string, patch: Partial<Pick<EnglishDay, 'title' | 'level' | 'content' | 'videoKey' | 'videoStyle' | 'videoCues' | 'status' | 'evaluation'>>): Promise<EnglishDay> =>
+export const updateDay = (id: string, patch: Partial<Pick<EnglishDay, 'title' | 'level' | 'content' | 'videoKey' | 'videoStyle' | 'videoAspect' | 'videoCues' | 'status' | 'evaluation'>>): Promise<EnglishDay> =>
   api.patch(`/api/english/admin/days/${id}`, patch);
 export const deleteDay = (id: string) => api.delete(`/api/english/admin/days/${id}`);
 

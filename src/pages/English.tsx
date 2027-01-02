@@ -13,7 +13,7 @@ import { NextLesson, type StyleChoice } from './english/NextLesson';
 import { LearnerBar } from './english/LearnerBar';
 import { ProgressCard } from './english/ProgressCard';
 import {
-  DAY_STATUS, LESSON_FORMATS, LEVELS, createDay, deleteDay, getDay, historyOf, listDays, listLearners, pendingVideoTask, runTask, getTask, followTask, LESSON_STYLES, setStyleReason, styleLabel, styleReason, type LessonStyle, type VideoCue, setPendingVideoTask, updateDay, uploadVideoFile, uploadWorkerVideo, videoSrc,
+  DAY_STATUS, LESSON_ASPECTS, LESSON_FORMATS, LEVELS, styleFits, type LessonAspect, createDay, deleteDay, getDay, historyOf, listDays, listLearners, pendingVideoTask, runTask, getTask, followTask, LESSON_STYLES, setStyleReason, styleLabel, styleReason, type LessonStyle, type VideoCue, setPendingVideoTask, updateDay, uploadVideoFile, uploadWorkerVideo, videoSrc,
   type DaySummary, type EnglishDay, type EnglishEvaluation, type Learner, type LessonDraft, type LessonFormat
 } from './english/englishApi';
 
@@ -21,6 +21,18 @@ type WorkerState = 'loading' | 'online' | 'offline';
 
 const FORMAT_KEY = 'vdev_english_format';
 const STYLE_KEY = 'vdev_english_style';
+const ASPECT_KEY = 'vdev_english_aspect';
+const savedAspect = (): LessonAspect => (localStorage.getItem(ASPECT_KEY) === '16:9' ? '16:9' : '9:16');
+
+// Shape of a picked mp4, read by the browser, so the app lays a wide file out as wide
+const fileAspect = (file: File) => new Promise<LessonAspect>((resolve) => {
+  const video = document.createElement('video'), url = URL.createObjectURL(file);
+  const done = (aspect: LessonAspect) => { URL.revokeObjectURL(url); resolve(aspect); };
+  video.preload = 'metadata';
+  video.onloadedmetadata = () => done(video.videoWidth > video.videoHeight ? '16:9' : '9:16');
+  video.onerror = () => done('9:16');
+  video.src = url;
+});
 const savedStyle = (): StyleChoice => {
   const saved = localStorage.getItem(STYLE_KEY);
   return LESSON_STYLES.some((s) => s.value === saved) ? (saved as LessonStyle) : 'auto';
@@ -28,8 +40,8 @@ const savedStyle = (): StyleChoice => {
 
 // What a finished video task gives to save with the file (workers from before the styles give none)
 const rendered = (result: unknown) => {
-  const r = result as { cues?: VideoCue[]; videoStyle?: LessonStyle } | null | undefined;
-  return r?.cues?.length ? { videoCues: r.cues, videoStyle: r.videoStyle ?? 'chalk' } : undefined;
+  const r = result as { cues?: VideoCue[]; videoStyle?: LessonStyle; aspect?: LessonAspect } | null | undefined;
+  return r?.cues?.length ? { videoCues: r.cues, videoStyle: r.videoStyle ?? 'chalk', videoAspect: r.aspect ?? '9:16' } : undefined;
 };
 const savedFormat = (): LessonFormat => {
   const saved = localStorage.getItem(FORMAT_KEY);
@@ -58,6 +70,10 @@ export const English: React.FC = () => {
   // Phong cách của bài sắp soạn: Claude tự chọn, hoặc bạn chọn trước; nhớ lựa chọn lần trước
   const [styleChoice, setStyleChoice] = useState<StyleChoice>(savedStyle);
   const pickStyleChoice = (value: StyleChoice) => { setStyleChoice(value); localStorage.setItem(STYLE_KEY, value); };
+  // Khổ video của bài sắp soạn (nhớ lần trước), và khổ để dựng lại video của bài đang mở
+  const [aspect, setAspect] = useState<LessonAspect>(savedAspect);
+  const pickAspect = (value: LessonAspect) => { setAspect(value); localStorage.setItem(ASPECT_KEY, value); };
+  const [dayAspect, setDayAspect] = useState<LessonAspect>('9:16');
   const [editing, setEditing] = useState(false);
   // Claude's evaluation not yet saved: shown in the form so it can be changed first
   const [draftEvaluation, setDraftEvaluation] = useState<EnglishEvaluation | null>(null);
@@ -123,7 +139,7 @@ export const English: React.FC = () => {
     if (selectedId) loadDay(selectedId); else setDay(null);
   }, [selectedId, loadDay]);
 
-  useEffect(() => { if (day) setLevel(day.level); }, [day]);
+  useEffect(() => { if (day) { setLevel(day.level); setDayAspect(day.videoAspect ?? '9:16'); } }, [day]);
 
   // A render started before the page was left keeps going in the worker: follow it again and upload when done
   const [videoNote, setVideoNote] = useState('');
@@ -192,7 +208,7 @@ export const English: React.FC = () => {
     const dayNumber = nextNumber(list);
     setStep('Claude soạn bài');
     const history = await historyOf(list);
-    const task = await runTask('lesson', { dayNumber, level: startLevel, history, note: extra, format }, (s) => setStep(`Claude soạn bài ngày ${dayNumber}: ${s}`));
+    const task = await runTask('lesson', { dayNumber, level: startLevel, history, note: extra, format, aspect }, (s) => setStep(`Claude soạn bài ngày ${dayNumber}: ${s}`));
     const claude = task.result as LessonDraft;
     // A style picked here wins over Claude's; its reason then no longer applies
     const draft = styleChoice === 'auto' ? claude : { ...claude, videoStyle: styleChoice, styleReason: '' };
@@ -203,15 +219,15 @@ export const English: React.FC = () => {
     return created;
   };
 
-  const buildVideo = async (target: { id: string; dayNumber: number; title: string; level: string; content: EnglishDay['content']; videoStyle?: LessonStyle | null }) => {
-    setStep(`Dựng video ${styleLabel(target.videoStyle)}`);
+  const buildVideo = async (target: { id: string; dayNumber: number; title: string; level: string; content: EnglishDay['content']; videoStyle?: LessonStyle | null }, shape: LessonAspect) => {
+    setStep(`Dựng video ${styleLabel(target.videoStyle)}${shape === '16:9' ? ' khổ ngang' : ''}`);
     // The task id is kept from the start: leaving the page mid-render lets it pick the render up again
-    const task = await runTask('video', { dayNumber: target.dayNumber, title: target.title, level: target.level, content: target.content, videoStyle: target.videoStyle ?? 'chalk' }, (s) => setStep(s), (id) => setPendingVideoTask(target.id, id));
+    const task = await runTask('video', { dayNumber: target.dayNumber, title: target.title, level: target.level, content: target.content, videoStyle: target.videoStyle ?? 'chalk', aspect: shape }, (s) => setStep(s), (id) => setPendingVideoTask(target.id, id));
     await sendVideo(target, () => uploadWorkerVideo(task.id, target.id), rendered(task.result));
   };
 
   // The cues belong to the file they were timed on: they go up with it, or not at all (a picked file has none)
-  const sendVideo = async (target: { id: string }, upload: () => Promise<string>, made?: { videoCues: VideoCue[]; videoStyle: LessonStyle }) => {
+  const sendVideo = async (target: { id: string }, upload: () => Promise<string>, made?: { videoCues?: VideoCue[]; videoStyle?: LessonStyle; videoAspect: LessonAspect }) => {
     setStep('Đưa video lên máy chủ');
     const videoKey = await upload();
     await updateDay(target.id, { videoKey, ...(made ?? {}) });
@@ -225,7 +241,7 @@ export const English: React.FC = () => {
   }, 'Chưa đổi được phong cách');
 
   const suggest = (target: EnglishDay) => guarded('suggest', async () => {
-    const task = await runTask('style', { title: target.title, level: target.level, content: target.content }, (s) => setStep(`Claude chọn phong cách: ${s}`));
+    const task = await runTask('style', { title: target.title, level: target.level, content: target.content, aspect: dayAspect }, (s) => setStep(`Claude chọn phong cách: ${s}`));
     const { videoStyle, styleReason: reason } = task.result as { videoStyle: LessonStyle; styleReason: string };
     setStyleReason(target.id, reason);
     await updateDay(target.id, { videoStyle });
@@ -240,7 +256,7 @@ export const English: React.FC = () => {
     const list = (await loadDays()) ?? days ?? [];
     const created = await writeNext(list, target.level, note);
     setNote('');
-    await buildVideo(created);
+    await buildVideo(created, aspect);
     await loadDays();
     select(created.id);
   }, 'Chưa làm xong, xem bước đang dở trên trang rồi bấm lại');
@@ -248,7 +264,7 @@ export const English: React.FC = () => {
   const firstLesson = () => guarded('first', async () => {
     const created = await writeNext([], level, note);
     setNote('');
-    await buildVideo(created);
+    await buildVideo(created, aspect);
     await loadDays();
     select(created.id);
   }, 'Chưa tạo được bài đầu tiên');
@@ -311,6 +327,8 @@ export const English: React.FC = () => {
           onFormat={pickFormat}
           style={styleChoice}
           onStyle={pickStyleChoice}
+          aspect={aspect}
+          onAspect={pickAspect}
           note={note}
           onNote={setNote}
           busy={busy === 'first'}
@@ -398,6 +416,8 @@ export const English: React.FC = () => {
                 onFormat={pickFormat}
                 style={styleChoice}
                 onStyle={pickStyleChoice}
+                aspect={aspect}
+                onAspect={pickAspect}
                 note={note}
                 onNote={setNote}
                 busy={busy === 'chain'}
@@ -406,7 +426,7 @@ export const English: React.FC = () => {
                 onStart={() => (latest ? evaluateAndNext(day) : guarded('chain', async () => {
                   const created = await writeNext(days, day.level, note);
                   setNote('');
-                  await buildVideo(created);
+                  await buildVideo(created, aspect);
                   await loadDays();
                   select(created.id);
                 }, 'Chưa tạo được bài'))}
@@ -416,7 +436,7 @@ export const English: React.FC = () => {
             <div className="card">
               <div className="flex gap-2" style={{ alignItems: 'center', marginBottom: 8 }}>
                 <h3 style={{ margin: 0, fontSize: '1rem', flex: 1 }}>Video</h3>
-                <button className="btn btn-secondary btn-sm" disabled={offline || !!busy} onClick={() => guarded('video', async () => { await buildVideo(day); await refresh(day.id); }, 'Chưa dựng được video')}>
+                <button className="btn btn-secondary btn-sm" disabled={offline || !!busy} onClick={() => guarded('video', async () => { await buildVideo(day, dayAspect); await refresh(day.id); }, 'Chưa dựng được video')}>
                   <Clapperboard size={14} /> {busy === 'video' ? step || 'Đang dựng...' : src ? 'Dựng lại video' : 'Dựng video'}
                 </button>
                 {pendingTask && (
@@ -429,23 +449,27 @@ export const English: React.FC = () => {
                   <input type="file" accept="video/mp4" hidden disabled={!!busy} onChange={(e) => {
                     const file = e.target.files?.[0];
                     e.target.value = '';
-                    if (file) guarded('file', async () => { await sendVideo(day, () => uploadVideoFile(day.id, file)); await refresh(day.id); }, 'Chưa đưa được video lên');
+                    if (file) guarded('file', async () => { const videoAspect = await fileAspect(file); await sendVideo(day, () => uploadVideoFile(day.id, file), { videoAspect }); await refresh(day.id); }, 'Chưa đưa được video lên');
                   }} />
                 </label>
               </div>
               <div className="flex gap-2" style={{ alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
                 <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Phong cách</span>
                 <select className="form-input" style={{ width: 'auto' }} value={day.videoStyle ?? 'chalk'} disabled={!!busy} onChange={(e) => pickStyle(day, e.target.value as LessonStyle)}>
-                  {LESSON_STYLES.map((s) => <option key={s.value} value={s.value}>{s.label} · {s.hint}</option>)}
+                  {LESSON_STYLES.map((s) => <option key={s.value} value={s.value} disabled={!styleFits(s.value, dayAspect)}>{s.label} · {styleFits(s.value, dayAspect) ? s.hint : 'chỉ có khổ dọc'}</option>)}
+                </select>
+                <select className="form-input" style={{ width: 'auto' }} value={dayAspect} disabled={!!busy} title="Khổ của lần dựng tới" onChange={(e) => setDayAspect(e.target.value as LessonAspect)}>
+                  {LESSON_ASPECTS.map((a) => <option key={a.value} value={a.value}>{a.value === '9:16' ? 'Dọc 9:16' : 'Ngang 16:9'}</option>)}
                 </select>
                 <button className="btn btn-secondary btn-sm" disabled={offline || !!busy} onClick={() => suggest(day)} title="Claude đọc bài rồi chọn phong cách hợp nhất">
                   <Sparkles size={14} /> {busy === 'suggest' ? step || 'Đang chọn...' : 'Claude đề xuất'}
                 </button>
                 {day.videoCues?.length ? <span className="badge badge-success" title="App chạy lời theo video, lặp câu, luyện nói">{day.videoCues.length} câu có mốc thời gian</span> : src ? <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Video chưa có mốc thời gian từng câu: dựng lại để app chạy lời theo video</span> : null}
               </div>
+              {!styleFits(day.videoStyle ?? 'chalk', dayAspect) && <p style={{ margin: '0 0 8px', fontSize: '0.85rem', color: 'var(--warning)' }}>Bảng phấn chỉ có khổ dọc: dựng khổ ngang sẽ ra Sketchnote. Chọn phong cách khác nếu muốn.</p>}
               {styleNote && <p style={{ margin: '0 0 8px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>Claude: {styleNote}</p>}
               {videoNote && !busy && <p style={{ margin: '0 0 8px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>{videoNote}</p>}
-              {src ? <video src={src} controls style={{ width: '100%', maxWidth: 320, borderRadius: 'var(--radius-sm)' }} /> : <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>Chưa có video. App vẫn học được các phần khác.</p>}
+              {src ? <video src={src} controls playsInline style={{ width: '100%', maxWidth: day.videoAspect === '16:9' ? 560 : 320, borderRadius: 'var(--radius-sm)' }} /> : <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>Chưa có video. App vẫn học được các phần khác.</p>}
             </div>
 
             <div className="card">

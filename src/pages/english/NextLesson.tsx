@@ -1,6 +1,6 @@
 import React from 'react';
 import { Check, Wand2 } from 'lucide-react';
-import { LESSON_FORMATS, LESSON_STYLES, type LessonFormat, type LessonStyle } from './englishApi';
+import { LESSON_ASPECTS, LESSON_FORMATS, LESSON_STYLES, styleFits, type LessonAspect, type LessonFormat, type LessonStyle } from './englishApi';
 
 // 'auto': Claude picks the style while it writes the lesson
 export type StyleChoice = LessonStyle | 'auto';
@@ -27,6 +27,8 @@ export const NextLesson: React.FC<{
   onFormat: (value: LessonFormat) => void;
   style: StyleChoice;
   onStyle: (value: StyleChoice) => void;
+  aspect: LessonAspect;
+  onAspect: (value: LessonAspect) => void;
   note: string;
   onNote: (value: string) => void;
   busy: boolean; // this card's chain is running
@@ -34,7 +36,7 @@ export const NextLesson: React.FC<{
   step: string;
   onStart: () => void;
   children?: React.ReactNode; // extra fields (level of the first lesson)
-}> = ({ dayNumber, evaluate, hasResult, format, onFormat, style, onStyle, note, onNote, busy, disabled, step, onStart, children }) => {
+}> = ({ dayNumber, evaluate, hasResult, format, onFormat, style, onStyle, aspect, onAspect, note, onNote, busy, disabled, step, onStart, children }) => {
   const stages: { key: StageKey; label: string }[] = [
     ...(evaluate ? [{ key: 'evaluate' as const, label: 'Claude đánh giá bài hôm nay' }] : []),
     { key: 'write', label: 'Claude soạn bài theo điểm và lỗi sai các bài trước' },
@@ -62,10 +64,21 @@ export const NextLesson: React.FC<{
           </select>
         </div>
         <div className="form-group" style={{ margin: 0 }}>
+          <label className="form-label">Khổ video</label>
+          <select className="form-input" value={aspect} disabled={busy} onChange={(e) => {
+            const value = e.target.value as LessonAspect;
+            onAspect(value);
+            // The chalk board is tall only: a wide video lets Claude pick among the others
+            if (style !== 'auto' && !styleFits(style, value)) onStyle('auto');
+          }}>
+            {LESSON_ASPECTS.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
+          </select>
+        </div>
+        <div className="form-group" style={{ margin: 0 }}>
           <label className="form-label">Phong cách video</label>
           <select className="form-input" value={style} disabled={busy} onChange={(e) => onStyle(e.target.value as StyleChoice)}>
             <option value="auto">Claude tự chọn theo chủ đề</option>
-            {LESSON_STYLES.map((s) => <option key={s.value} value={s.value}>{s.label} · {s.hint}</option>)}
+            {LESSON_STYLES.map((s) => <option key={s.value} value={s.value} disabled={!styleFits(s.value, aspect)}>{s.label} · {styleFits(s.value, aspect) ? s.hint : 'chỉ có khổ dọc'}</option>)}
           </select>
         </div>
       </div>
